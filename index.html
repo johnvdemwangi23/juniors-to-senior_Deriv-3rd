@@ -366,8 +366,8 @@ function step(){
   if(b.cond!=='always'&&(pv===undefined||(b.cond==='even'&&pv%2)||(b.cond==='odd'&&pv%2===0)))return;
   let win,pay=.95;totStake+=stake;
   if(b.type==='EVENODD')win=(b.fixed?b.side:evenSide)?d%2===0:d%2===1;
-  else if(b.type==='OVER'){win=d>b.bar;pay=100/(9-b.bar)*.95/100-1||.5}
-  else if(b.type==='UNDER'){win=d<b.bar;pay=100/Math.max(b.bar,1)*.95/100-1}
+  else if(b.type==='OVER'){win=d>b.bar;pay=9.5/(9-b.bar)-1}
+  else if(b.type==='UNDER'){win=d<b.bar;pay=9.5/Math.max(b.bar,1)-1}
   else{win=d!==b.bar;pay=.09}
   const p=win?stake*Math.max(pay,.01):-stake;
   bal+=p;pl+=p;runs++;win?won++:lost++;
@@ -566,7 +566,7 @@ function connectLive(){
 connectLive();
 
 // deriv login (OAuth + PKCE) and demo account connection
-const DERIV={appId:'34I96LGJxhJCTiX8YAxG3',redirect:'https://johnvdemwangi23.github.io/D-3rd-Party-Site-/',worker:'https://juniors-deriv-prox.johnvdemwangi23.workers.dev'};
+const DERIV={appId:'34I96LGJxhJCTiX8YAxG3',redirect:'https://johnvdemwangi23.github.io/juniors-to-senior_Deriv-3rd/',worker:'https://juniors-deriv-prox.johnvdemwangi23.workers.dev'};
 const dlog=m=>{const e=$('d-log');e.textContent=(new Date().toLocaleTimeString()+' '+m+'\n'+e.textContent).slice(0,3000)};
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const tok=()=>{const t=sessionStorage.getItem('dv_t');return t&&Date.now()<+sessionStorage.getItem('dv_x')?t:null};
@@ -1072,6 +1072,48 @@ document.querySelectorAll('.bside button[data-t]').forEach(b=>b.onclick=()=>b.ne
 document.querySelectorAll('.bright .tt button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.bright .tt button').forEach(x=>x.setAttribute('aria-selected',x===b));$('bp-s').classList.toggle('hide',b.dataset.p!=='s');$('bp-j').classList.toggle('hide',b.dataset.p!=='j')});
 
 show('dash');sum();drawRisk();
+</script>
+<style>
+#scan-fab{position:fixed;right:14px;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;background:var(--brand);color:var(--bg);z-index:20}
+#scan-dlg{width:min(94vw,460px);max-height:86vh;background:var(--bg);color:var(--ink);border:2px solid var(--brand);border-radius:14px;padding:16px}
+#scan-log{background:#000;color:#3f6;font:12px/1.6 monospace;padding:10px;border-radius:8px;max-height:150px;overflow:auto;margin:10px 0;white-space:pre-wrap}
+#scan-out table{width:100%;border-collapse:collapse;font-size:13px}#scan-out td,#scan-out th{text-align:left;padding:5px 3px;border-bottom:1px solid var(--line)}
+.scan-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+</style>
+<button id="scan-fab" aria-label="Open market scanner">Scan</button>
+<dialog id="scan-dlg"><h3 style="margin:0 0 8px">Over / Under market scanner</h3>
+<select id="scan-pair" aria-label="Contract pair"><option value="4,5">Over 4 / Under 5</option><option value="2,7">Over 2 / Under 7</option></select>
+<div id="scan-log" role="status"></div><div id="scan-out"></div>
+<div class="scan-row"><button class="primary" id="scan-run">Scan</button><button class="primary" id="scan-load" hidden>Load signal bot</button><button id="scan-x">Close</button></div>
+<p><small>Shows how often each result happened in recent live ticks. It is not a prediction: digits are random, and across many markets some will look high by chance.</small></p></dialog>
+<script>
+(()=>{
+let best=null;
+const log=t=>{const e=$('scan-log');e.textContent+=t+'\n';e.scrollTop=e.scrollHeight};
+function run(){
+  const [o,u]=$('scan-pair').value.split(',').map(Number),rows=[];
+  $('scan-log').textContent='';best=null;
+  MK.forEach(m=>{const s=MS[m[0]],t=s.t.slice(-1000),N=t.length;
+    if(!s.live||N<100){log(m[1]+': no live data, skipped');return}
+    log(m[1]+': read '+N+' live ticks');
+    [['OVER',o,9-o],['UNDER',u,u]].forEach(([type,bar,ways])=>{
+      const hit=t.filter(x=>type==='OVER'?x.d>bar:x.d<bar).length/N*100,exp=ways*10;
+      rows.push({m:m[1],type,bar,hit,exp,N,need:exp/.95,last:t.slice(-10).map(x=>x.d).join(' ')})})});
+  rows.sort((a,b)=>(b.hit-b.exp)-(a.hit-a.exp));
+  best=rows[0]||null;$('scan-load').hidden=!best;
+  if(!best){$('scan-out').innerHTML='<p>No live data yet. Wait for the live feed, then scan again.</p>';return}
+  const nm=r=>(r.type==='OVER'?'Over ':'Under ')+r.bar;
+  $('scan-out').innerHTML='<p><b>Highest recent: '+best.m+', '+nm(best)+'</b><br>Happened '+best.hit.toFixed(1)+'% of '+best.N+' ticks. Chance: '+best.exp+'%. Needed to break even (paper payout): '+best.need.toFixed(1)+'%.<br>Last 10 digits: '+best.last+'</p>'
+    +'<table><tr><th>Market</th><th>Contract</th><th>Recent</th><th>Chance</th></tr>'+rows.slice(0,5).map(r=>'<tr><td>'+r.m+'</td><td>'+nm(r)+'</td><td>'+r.hit.toFixed(1)+'%</td><td>'+r.exp+'%</td></tr>').join('')+'</table>';
+}
+$('scan-fab').onclick=()=>{$('scan-dlg').showModal();run()};
+$('scan-run').onclick=run;
+$('scan-x').onclick=()=>$('scan-dlg').close();
+$('scan-load').onclick=()=>{
+  loadBot({type:best.type,name:(best.type==='OVER'?'Digit over ':'Digit under ')+best.bar,sym:best.m,bar:best.bar,stake:1,mul:1,tp:5,sl:10,cond:'always',src:'Scanner'});
+  $('scan-dlg').close();[...document.querySelectorAll('.tab')].find(b=>b.textContent.trim()==='Bot builder').click();
+};
+})();
 </script>
 </body>
 </html>
