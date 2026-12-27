@@ -356,8 +356,8 @@ const BOT={ref:null,prev:undefined};
 function botTick(){
   const m=MK.find(x=>x[1]===bot.sym),s=m&&MS[m[0]];
   if(s&&s.live){const t=s.t;if(BOT.ref===null||t.lastIndexOf(BOT.ref)<0){BOT.ref=t.at(-1);return null}
-    if(t.at(-1)===BOT.ref)return null;BOT.ref=t.at(-1);return t.at(-1).d}
-  return nextDigit();
+    if(t.at(-1)===BOT.ref)return null;BOT.ref=t.at(-1);$('rstat').textContent='Bot is running';return t.at(-1).d}
+  BOT.ref=null;$('rstat').textContent='Waiting for live prices';return null;
 }
 function step(){
   if(!tok())return stopRun('Stopped: your Deriv session expired, please log in again');
@@ -600,8 +600,8 @@ async function loadAccounts(){
   try{
     const j=await dapi('/trading/v1/options/accounts'),l=j.data||j.accounts||j,arr=Array.isArray(l)?l:[];
     $('d-sel').innerHTML='';
-    arr.forEach(a=>{const id=a.account_id||a.id||a.loginid;$('d-sel').add(new Option(id+' '+(a.account_type||a.type||'')+(a.balance!=null?' '+a.balance+' '+(a.currency||''):''),id))});
-    dlog('Found '+arr.length+' account(s). Pick a demo account and connect.');
+    arr.filter(a=>(a.account_type||a.type)==='demo').forEach(a=>{const id=a.account_id||a.id||a.loginid;$('d-sel').add(new Option(id+' '+(a.account_type||a.type||'')+(a.balance!=null?' '+a.balance+' '+(a.currency||''):''),id))});
+    if($('d-sel').value)await connectAcct();else dlog('No demo account found. Create one in Deriv, then log in again.');
   }catch(e){dlog('Accounts failed: '+e.message)}
 }
 let DW=null;
@@ -618,9 +618,9 @@ async function connectAcct(){
     DW.onclose=()=>dlog('Demo connection closed');
   }catch(e){dlog('Connect failed: '+e.message)}
 }
-function dLogout(){if(X.running)xStop('Stopped: you logged out');if(running)stopRun('Stopped: you logged out');if(DW)DW.close();['dv_t','dv_x','dv_v','dv_s'].forEach(k=>sessionStorage.removeItem(k));$('acct').style.display='none';$('login-btn').textContent='Log in with Deriv';$('login-btn').style.color='';$('d-bal').textContent='-'}
+function dLogout(){if(X.running)xStop('Stopped: you logged out');if(running)stopRun('Stopped: you logged out');if(DW)DW.close();['dv_t','dv_x','dv_v','dv_s'].forEach(k=>sessionStorage.removeItem(k));$('acct').style.display='none';$('login-btn').textContent='Log in with Deriv';$('login-btn').style.color='';document.querySelector('.btn-sign').style.display='';$('d-bal').textContent='-'}
 $('login-btn').onclick=()=>tok()?($('acct').style.display='block'):startLogin();
-(async()=>{const ok=await finishLogin();if(ok||tok()){$('acct').style.display='block';$('login-btn').textContent='Deriv connected';$('login-btn').style.color='var(--run)';loadAccounts()}})();
+(async()=>{const ok=await finishLogin();if(ok||tok()){$('acct').style.display='block';$('login-btn').textContent='Deriv connected';$('login-btn').style.color='var(--run)';document.querySelector('.btn-sign').style.display='none';loadAccounts()}})();
 
 // manual trader: all contracts (paper trading)
 const MTYPES=[
@@ -1079,6 +1079,13 @@ show('dash');sum();drawRisk();
 #scan-log{background:#000;color:#3f6;font:12px/1.6 monospace;padding:10px;border-radius:8px;max-height:150px;overflow:auto;margin:10px 0;white-space:pre-wrap}
 #scan-out table{width:100%;border-collapse:collapse;font-size:13px}#scan-out td,#scan-out th{text-align:left;padding:5px 3px;border-bottom:1px solid var(--line)}
 .scan-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+@media (max-width:700px){
+.bar2{flex-wrap:wrap}.tabs{flex:1 0 100%}.runbox{min-width:0;flex:1;margin-left:0}
+body{padding-bottom:140px}
+.discl{right:10px;font-size:12px;padding:6px 10px}
+#scan-fab{right:10px;padding:0;font-size:13px;width:48px;height:48px;bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+}
+#xml-drop a{color:var(--brand)}
 </style>
 <button id="scan-fab" aria-label="Open market scanner">Scan</button>
 <dialog id="scan-dlg"><h3 style="margin:0 0 8px">Over / Under market scanner</h3>
