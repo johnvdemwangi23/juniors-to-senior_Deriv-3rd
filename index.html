@@ -1122,5 +1122,66 @@ $('scan-load').onclick=()=>{
 };
 })();
 </script>
+<style>
+.tabs{gap:8px;padding:6px 0;align-items:center}
+.tab{border:1px solid var(--line);border-radius:999px;padding:9px 14px}
+.tab[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:var(--bg)}
+#pill{display:none;border:1px solid var(--brand);border-radius:999px;padding:5px 16px;text-align:right;line-height:1.25}
+#pill small{display:block;color:var(--mute)}
+.discl{left:12px;right:auto;bottom:calc(44px + env(safe-area-inset-bottom,0px));width:38px;height:38px;border-radius:50%;padding:0;font-size:18px}
+#foot{position:fixed;left:0;right:0;bottom:0;height:36px;padding-bottom:env(safe-area-inset-bottom,0px);display:flex;gap:12px;align-items:center;justify-content:flex-end;padding-inline:12px;background:var(--bg);border-top:1px solid var(--line);font-size:13px;z-index:15}
+#foot button{border:0;background:none;padding:4px 6px}
+#dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}#dot.on{background:var(--run)}
+body{padding-bottom:110px}
+#scan-fab{bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+#robots{counter-reset:r;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));display:grid;gap:14px}
+#robots .rc{counter-increment:r;display:flex;flex-direction:column}
+#robots .rc::before{content:counter(r,decimal-leading-zero);align-self:flex-end;font-weight:800;color:var(--brand)}
+#robots .rc button{margin-top:auto;width:100%}
+#notin{margin:14px auto;text-align:center;color:var(--mute)}
+#side{display:none}
+@media (min-width:1100px){
+.shell{display:flex;align-items:flex-start}.shell>main{flex:1;min-width:0}
+#side{display:block;width:360px;flex:none;padding:12px;position:sticky;top:0}
+#side .runbox{margin:0 0 10px;min-width:0}#side .runbox .rs{flex:1}
+#side aside{width:auto;margin:0;max-height:calc(100vh - 160px);overflow:auto}
+}
+</style>
+<script>
+(()=>{
+const q=x=>document.querySelector(x),el=(tag,id,html)=>{const e=document.createElement(tag);e.id=id;e.innerHTML=html||'';return e};
+// right-hand run and results panel on wide screens
+const main=q('main'),shell=el('div','shell-w');shell.className='shell';main.before(shell);shell.append(main);
+const side=el('div','side');shell.append(side);
+const box=q('.runbox'),panel=q('aside.bright'),bar=q('.bar2'),home=el('span','aside-home');panel.before(home);
+const wide=matchMedia('(min-width:1100px)'),place=()=>{if(wide.matches)side.append(box,panel);else{bar.append(box);home.after(panel)}};
+wide.addEventListener('change',place);place();
+// transactions tab: settled paper trades only
+const tt=panel.querySelector('.tt'),jb=tt.querySelector('[data-p="j"]'),tb=document.createElement('button'),tx=el('div','bp-t');
+tb.textContent='Transactions';tb.setAttribute('aria-selected','false');tx.className='log hide';jb.before(tb);panel.append(tx);
+const fill=()=>{const rows=[...$('bp-j').children].filter(d=>d.querySelector('.w,.l'));tx.innerHTML=rows.length?rows.map(d=>d.outerHTML).join(''):'<div><span>No trades yet.</span></div>'};
+new MutationObserver(fill).observe($('bp-j'),{childList:true});fill();
+tt.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  tt.querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  $('bp-s').classList.toggle('hide',b.dataset.p!=='s');$('bp-j').classList.toggle('hide',b!==jb);tx.classList.toggle('hide',b!==tb)});
+// account pill
+const pill=el('button','pill','<small>Demo account ▾</small><b id="pill-bal">-</b>');q('.top').append(pill);
+pill.onclick=()=>{const a=$('acct');a.style.display=a.style.display==='none'?'block':'none'};
+// footer
+const foot=el('div','foot','<span id="dot" title="Price feed"></span><span id="clock"></span><button id="f-out" title="Log out">⎋ Log out</button><button id="f-full" title="Full screen">⛶</button>');document.body.append(foot);
+$('f-out').onclick=()=>dLogout();
+$('f-full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+const d=q('.discl');d.textContent='⚠';d.title='Risk disclaimer';d.setAttribute('aria-label','Risk disclaimer');
+const note=el('p','notin','<b>Not logged in.</b> Log in to run bots and see your demo balance.');q('#p-dash .hero').append(note);
+let was=false;
+const tick=()=>{const on=!!tok(),bal=$('d-bal').textContent;
+  pill.style.display=on?'block':'none';$('login-btn').style.display=on?'none':'';$('f-out').style.display=on?'':'none';note.style.display=on?'none':'';
+  $('pill-bal').textContent=bal;
+  if(on&&!was&&bal!=='-'){$('acct').style.display='none';was=true}if(!on)was=false;
+  $('clock').textContent=new Date().toISOString().slice(0,19).replace('T',' ')+' GMT';
+  $('dot').classList.toggle('on',Object.values(MS).some(m=>m.live))};
+setInterval(tick,1000);tick();
+})();
+</script>
 </body>
 </html>
