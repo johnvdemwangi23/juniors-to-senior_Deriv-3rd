@@ -1142,6 +1142,11 @@ body{padding-bottom:110px}
 #d-bal,#acct span:has(#d-bal){display:none}
 #acct.ok button[onclick="connectAcct()"],#acct.ok #d-log{display:none}
 #side{display:none}
+#acct{position:fixed!important;top:72px;right:12px;width:min(340px,calc(100vw - 24px));margin:0!important;z-index:40;box-shadow:0 8px 30px rgba(0,0,0,.45);background:var(--bg)}
+body.in #acct:not(.open){display:none!important}
+body.in #acct.open{display:block!important}
+#acct.ok button[onclick="connectAcct()"],#acct #d-log{display:none}
+#acct:not(.ok) #d-log{display:block;max-height:60px;overflow:hidden}
 @media (min-width:1100px){
 .shell{display:flex;align-items:flex-start}.shell>main{flex:1;min-width:0}
 #side{display:block;width:360px;flex:none;padding:12px;position:sticky;top:0}
@@ -1172,17 +1177,26 @@ const showBal=()=>{pb.innerHTML='Paper balance: <b>'+$('bal').textContent+'</b>'
 new MutationObserver(showBal).observe($('bal'),{childList:true});showBal();
 // account pill
 const pill=el('button','pill','<small>Demo account ▾</small><b id="pill-bal">-</b>');q('.top').append(pill);
-pill.onclick=()=>{const a=$('acct');a.style.display=a.style.display==='none'?'block':'none'};
+const acct=$('acct');document.body.append(acct);
+pill.setAttribute('aria-expanded','false');
+const menu=o=>{acct.classList.toggle('open',o);pill.setAttribute('aria-expanded',o)};
+pill.onclick=()=>menu(!acct.classList.contains('open'));
+document.addEventListener('click',e=>{if(!acct.contains(e.target)&&!pill.contains(e.target))menu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
+// keep the demo connection alive, and reconnect if it drops
+let lastTry=0,beats=0;
+setInterval(()=>{if(!tok()||!DW)return;
+  if(DW.readyState===1){if(++beats%6===0)DW.send(JSON.stringify({ping:1}))}
+  else if(DW.readyState===3&&Date.now()-lastTry>10000){lastTry=Date.now();connectAcct()}},5000);
 // footer
 const foot=el('div','foot','<span id="clock"></span><button id="f-full" title="Full screen">⛶</button>');document.body.append(foot);
 $('f-full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
 const d=q('.discl');d.textContent='⚠';d.title='Risk disclaimer';d.setAttribute('aria-label','Risk disclaimer');
 const note=el('p','notin','<b>Not logged in.</b> Log in to run bots and see your demo balance.');q('#p-dash .hero').append(note);
-let was=false;
 const tick=()=>{const on=!!tok(),bal=$('d-bal').textContent;
   pill.style.display=on?'block':'none';$('login-btn').style.display=on?'none':'';$('acct').classList.toggle('ok',!!DW&&DW.readyState===1);note.style.display=on?'none':'';
   $('pill-bal').textContent=bal;
-  if(on&&!was&&bal!=='-'){$('acct').style.display='none';was=true}if(!on)was=false;
+  document.body.classList.toggle('in',on);if(!on)menu(false);
   $('clock').textContent=new Date().toISOString().slice(0,19).replace('T',' ')+' GMT'};
 setInterval(tick,1000);tick();
 })();
