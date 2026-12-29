@@ -1612,5 +1612,73 @@ setInterval(refresh,700);
 </style>
 <style>@media (min-width:1100px){.mt-on #scan-fab{right:auto;left:64px}}</style>
 <style>@media (min-width:1100px){.mt-digit #mt-chart{display:block!important}.mt-digit #mt-chart svg{height:calc(100vh - 390px)!important;min-height:260px}}</style>
+<style>
+#mt-params input[type=range],#mt-params #p-durl{display:none!important}
+.stp{display:flex;gap:8px;margin:6px 0 10px}.stp button{width:46px;font-size:18px}.stp button:disabled{opacity:.35}
+.stp output{flex:1;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;font-weight:700;min-height:40px}
+</style>
+<script>
+(()=>{
+// stepper that drives the hidden slider, so its limits and handlers stay the same
+function build(){const r=$('mt-params').querySelector('input[type=range]');if(!r||r.dataset.st)return;r.dataset.st=1;
+  const w=document.createElement('div');w.className='stp';w.innerHTML='<button type="button" aria-label="Fewer ticks">−</button><output></output><button type="button" aria-label="More ticks">+</button>';r.after(w);
+  const [a,o,b]=w.children,show=()=>{const v=+r.value;o.textContent=v+(v>1?' Ticks':' Tick');a.disabled=v<=+r.min;b.disabled=v>=+r.max};
+  const step=n=>{r.value=+r.value+n;r.dispatchEvent(new Event('input',{bubbles:true}));r.dispatchEvent(new Event('change',{bubbles:true}));show()};
+  a.onclick=()=>step(-1);b.onclick=()=>step(1);show()}
+new MutationObserver(build).observe($('mt-params'),{childList:true,subtree:true});build();
+})();
+</script>
+<style>
+#side-hide,#side-show{display:none}
+@media (min-width:1100px){
+#side-hide{display:block;margin-left:auto;margin-bottom:6px;padding:4px 10px}
+body.no-side #side{display:none}
+body.no-side:not(.mt-on) #side-show{display:block;position:fixed;right:0;top:45%;z-index:20;padding:12px 8px;border-radius:8px 0 0 8px;background:var(--brand);color:var(--bg)}
+}
+</style>
+<script>
+(()=>{
+const get=()=>{try{return JSON.parse(localStorage.getItem('jh_ui'))||{}}catch(e){return{}}},ui=get();
+const save=(k,v)=>{if(ui[k]===v)return;ui[k]=v;try{localStorage.setItem('jh_ui',JSON.stringify(ui))}catch(e){}};
+// hide or show the bot panel
+const hide=document.createElement('button'),show=document.createElement('button');
+hide.id='side-hide';hide.textContent='Hide panel »';show.id='side-show';show.textContent='« Bot';show.setAttribute('aria-label','Show bot panel');
+$('side').prepend(hide);document.body.append(show);
+const panel=off=>{document.body.classList.toggle('no-side',off);save('noSide',off)};
+hide.onclick=()=>panel(true);show.onclick=()=>panel(false);panel(!!ui.noSide);
+// remember ticks, market, trade type, digit and tab
+const applyDur=()=>{const r=$('mt-params').querySelector('input[type=range]');if(!r||!ui.dur)return;
+  MT.dur=Math.min(+r.max,Math.max(+r.min,ui.dur));mtParams();mtDraw()};
+const pick=(id,v)=>{const e=$(id);if(v&&[...e.options].some(o=>o.value===v)){e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))}};
+pick('mt-sym',ui.sym);pick('mt-type',ui.type);if(ui.digit!==undefined)MT.prm.b=ui.digit;applyDur();
+const tabs=()=>[...document.querySelectorAll('.tab')];
+const t=tabs().find(b=>b.textContent.trim()===ui.tab);if(t&&t.style.display!=='none')t.click();
+document.addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)save('tab',b.textContent.trim())},true);
+// ticks are saved only when you change them yourself
+$('mt-params').addEventListener('click',e=>{if(e.target.closest('.stp'))save('dur',MT.dur)});
+$('mt-type').addEventListener('change',()=>setTimeout(applyDur));
+setInterval(()=>{save('sym',MT.sym);save('type',MT.type);save('digit',MT.prm.b)},1000);
+})();
+</script>
+<dialog id="consent" aria-labelledby="consent-t" style="width:min(92vw,400px);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px">
+<h3 id="consent-t" style="margin-top:0">Allow Juniors Hub to connect to Deriv?</h3>
+<p>If you accept, this site can:</p>
+<ul style="padding-left:18px;line-height:1.7"><li>See your Deriv accounts and balances</li><li>Place and close trades on your demo account when you or your bot ask</li></ul>
+<p style="color:var(--mute)">You sign in on Deriv’s own page, so this site never sees your password. You can log out at any time.</p>
+<div style="display:flex;gap:10px;justify-content:flex-end"><button id="consent-no" style="padding:10px 18px">Decline</button><button id="consent-yes" class="primary" style="padding:10px 18px">Accept</button></div>
+</dialog>
+<script>
+(()=>{
+// ask before sending the person to Deriv to log in
+const go=startLogin,d=$('consent');
+startLogin=()=>{if(!d.open)d.showModal()};
+$('consent-yes').onclick=()=>{d.close();go()};
+$('consent-no').onclick=()=>d.close();
+// no label while the feed is healthy; problems still show
+const f=$('feed'),quiet=()=>{f.style.display=f.textContent==='Live Deriv data'?'none':''};
+new MutationObserver(quiet).observe(f,{childList:true,characterData:true,subtree:true});quiet();
+})();
+</script>
+<style>@media (max-width:700px){body:not(.in) .top{flex-wrap:wrap}}</style>
 </body>
 </html>
