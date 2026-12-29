@@ -283,7 +283,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <button class="primary" id="dt-buy" style="width:100%">Buy</button></div>
 <div class="card"><h3>Open positions</h3><div id="dt-open" class="log"></div><h3 style="margin-top:14px">History</h3><div class="log" id="dt-log"></div></div></div></section>
 <section id="p-ct" class="hide"><div class="card" style="max-width:640px"><h3>Copy trading</h3>
-<p>Copy trading lets you mirror another trader’s trades on your own account. It needs a real Deriv login, so it can’t run on this demo page. When you connect Deriv, this tab can list traders and manage who you follow.</p>
+<p><b>Coming soon.</b> Copy trading does not work yet. No trades are copied.</p>
 <button class="primary" onclick="window.open('https://app.deriv.com/','_blank')">Open Deriv</button>
 <h3 style="margin-top:20px">Before you copy anyone</h3>
 <ul style="padding-left:18px;line-height:1.7"><li>Check how long the trader has been active. A short, lucky run proves little.</li><li>Look at their biggest drawdown, not only their profit.</li><li>Be careful with traders who double their stake after every loss. One bad streak can wipe an account.</li><li>Copy with a small amount and set your own stop loss.</li><li>Past results do not predict future ones.</li></ul></div></section>
@@ -438,7 +438,7 @@ function scan(){
 $('sc-go').onclick=()=>{SC.on=!SC.on;$('sc-go').textContent=SC.on?'Stop':'Start'};
 document.querySelectorAll('.scq').forEach(b=>b.onclick=()=>{$('sc-n').value=b.textContent});
 ['la-sym','la-n','la-bar'].forEach(i=>$(i).oninput=laRender);
-setInterval(()=>{MK.forEach(m=>{if(!MS[m[0]].live)mtick(m)});if(!$('p-live').classList.contains('hide')){laRender();scan()}tvRender();mtTick()},1000);
+setInterval(()=>{if(!$('p-live').classList.contains('hide')){laRender();scan()}tvRender();mtTick()},1000);
 
 // analysis lab
 const FX=[['EURUSD','EUR/USD',5,1.085],['GBPUSD','GBP/USD',5,1.27],['USDJPY','USD/JPY',3,151.2],['XAUUSD','XAU/USD',2,2650],['BTCUSD','BTC/USD',2,68000]];
@@ -815,7 +815,7 @@ $('mt-open').onclick=e=>{
   mtDraw();
 };
 $('mt-buys').onclick=e=>{
-  const b=e.target.closest('[data-t]');if(!b||needLogin())return;if(MS[MT.sym].t.length<10)return alert('Live data for this instrument is not ready yet.');const t=b.dataset.t,P=MT.prm,last=MS[MT.sym].t.at(-1);
+  const b=e.target.closest('[data-t]');if(!b||needLogin())return;if(!MS[MT.sym].live||MS[MT.sym].t.length<10)return alert('Live data for this instrument is not ready yet.');const t=b.dataset.t,P=MT.prm,last=MS[MT.sym].t.at(-1);
   if(t==='ACCU'||t==='MULTUP'||t==='MULTDOWN'){
     const stake=MT.val;if(stake>MT.bal)return alert('Stake is above your demo balance.');MT.bal-=stake;
     if(t==='ACCU')MT.apos.push({sym:MT.sym,stake,g:P.g,hw:mtSigma()*ZG[P.g],ticks:0,ref:last,prev:last.p,tp:P.tp});
@@ -1136,7 +1136,7 @@ body{padding-bottom:110px}
 #scan-fab{bottom:calc(48px + env(safe-area-inset-bottom,0px))}
 #robots{counter-reset:r;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));display:grid;gap:14px}
 #robots .rc{counter-increment:r;display:flex;flex-direction:column}
-#robots .rc::before{content:counter(r,decimal-leading-zero);align-self:flex-end;font-weight:800;color:var(--brand)}
+#robots .rc::before{content:counter(r,decimal-leading-zero);align-self:flex-end;font-weight:800;color:#fff}
 #robots .rc button{margin-top:auto;width:100%}
 #notin{margin:14px auto;text-align:center;color:var(--mute)}
 #d-bal,#acct span:has(#d-bal){display:none}
@@ -1199,6 +1199,35 @@ const tick=()=>{const on=!!tok(),bal=$('d-bal').textContent;
   document.body.classList.toggle('in',on);if(!on)menu(false);
   $('clock').textContent=new Date().toISOString().slice(0,19).replace('T',' ')+' GMT'};
 setInterval(tick,1000);tick();
+})();
+</script>
+<style>
+#foot{gap:8px}#safe{margin-right:auto;display:flex;gap:8px;align-items:center}
+#foot #stopall{border:0;background:#c62828;color:#fff;border-radius:6px;padding:4px 10px;font-weight:700}
+#limit{width:64px;padding:2px 4px}
+@media (max-width:700px){#clock{display:none}}
+</style>
+<script>
+(()=>{
+const box=document.createElement('span');box.id='safe';
+box.innerHTML='<button id="stopall">■ Stop all</button><label>Daily loss limit <input id="limit" type="number" min="1" step="1" inputmode="decimal"></label><span id="used" role="status"></span>';
+$('foot').prepend(box);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const today=()=>new Date().toDateString();
+let limit=load('jh_limit',20),day=load('jh_day',null),last=pl;
+if(!day||day.d!==today())day={d:today(),net:0};
+$('limit').value=limit;
+const hit=()=>{if(day.d!==today())day={d:today(),net:0};return day.net<=-limit};
+const stopAll=why=>{if(running)stopRun(why);if(X.running)xStop(why)};
+const show=()=>{$('used').textContent=hit()?'Limit reached':'Lost '+Math.max(0,-day.net).toFixed(2)};
+$('stopall').onclick=()=>stopAll('Stopped: you pressed Stop all');
+$('limit').onchange=()=>{const v=+$('limit').value;if(v>0){limit=v;save('jh_limit',v)}else $('limit').value=limit;if(hit())stopAll('Stopped: daily loss limit reached');show()};
+const base=sum;
+sum=function(){base.apply(this,arguments);
+  if(runs){hit();day.net+=pl-last;save('jh_day',day)}
+  last=pl;if(hit())stopAll('Stopped: daily loss limit reached');show()};
+document.addEventListener('click',e=>{if(e.target.closest('#run')&&!running&&!X.running&&hit()){e.stopImmediatePropagation();$('rstat').textContent='Daily loss limit reached. Try again tomorrow.'}},true);
+show();
 })();
 </script>
 </body>
