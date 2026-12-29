@@ -218,7 +218,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <div id="bp-j" class="log hide"></div></aside>
 </div></section>
 
-<section id="p-robots" class="hide"><h2 style="margin:0 0 4px">Trading robots</h2><p style="color:var(--mute);margin:0 0 16px">Click a robot to load it into the Bot builder, then press RUN. Every robot here is a starting point to test on paper first. None of them changes the odds.</p><div class="rg" id="robots"></div></section>
+<section id="p-robots" class="hide"><h2 style="margin:0 0 4px">Trading robots</h2><p style="color:var(--mute);margin:0 0 16px">Click a robot to load it into the Bot builder, then press RUN. Every robot here is a starting point to test on your demo account first. None of them changes the odds.</p><div class="rg" id="robots"></div></section>
 
 <section id="p-live" class="hide">
 <div class="la-ctl"><label>Volatility<select id="la-sym"></select></label><label>Ticks (10-1000)<input id="la-n" type="number" min="10" max="1000" value="200" style="width:100px"></label><label>Barrier digit<select id="la-bar"></select></label></div>
@@ -310,7 +310,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="act"><button onclick="$('qs').close()">Cancel</button><button class="primary" id="q-load">Load strategy</button></div>
 </dialog>
 
-<dialog id="gate"><h3 style="margin-top:0">Log in to trade</h3><p>You need to log in with Deriv before you can run a bot or place a trade. Trades are still paper trades on your demo balance until real demo trading is switched on.</p>
+<dialog id="gate"><h3 style="margin-top:0">Log in to trade</h3><p>You need to log in with Deriv before you can run a bot or place a trade. Quick bots place orders on your Deriv demo account. XML bots and Manual trader are paper trades.</p>
 <div class="act"><button id="gate-x">Cancel</button><button class="primary" id="gate-login">Log in with Deriv</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -1173,7 +1173,7 @@ tt.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   tt.querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));
   $('bp-s').classList.toggle('hide',b.dataset.p!=='s');$('bp-j').classList.toggle('hide',b!==jb);tx.classList.toggle('hide',b!==tb)});
 const pb=el('p','b-bal');$('bp-s').append(pb);
-const showBal=()=>{pb.innerHTML='Paper balance: <b>'+$('bal').textContent+'</b>'};
+const showBal=()=>{const pp=$('pill-paper');if(pp)pp.textContent=$('bal').textContent;pb.innerHTML='Paper balance: <b>'+$('bal').textContent+'</b>'};
 new MutationObserver(showBal).observe($('bal'),{childList:true});showBal();
 // account pill
 const pill=el('button','pill','<small>Demo account ▾</small><b id="pill-bal">-</b>');q('.top').append(pill);
@@ -1228,6 +1228,52 @@ sum=function(){base.apply(this,arguments);
   last=pl;if(hit())stopAll('Stopped: daily loss limit reached');show()};
 document.addEventListener('click',e=>{if(e.target.closest('#run')&&!running&&!X.running&&hit()){e.stopImmediatePropagation();$('rstat').textContent='Daily loss limit reached. Try again tomorrow.'}},true);
 show();
+})();
+</script>
+<script>
+(()=>{
+// quick bots place real orders on the Deriv DEMO account only
+let seq=1000,busy=false,sess=0;
+const ask=(ws,msg,done,ms=15000)=>new Promise((ok,no)=>{const id=++seq;
+  const end=(f,v)=>{clearTimeout(t);ws.removeEventListener('message',on);ws.removeEventListener('close',cl);f(v)};
+  const on=e=>{let r;try{r=JSON.parse(e.data)}catch(x){return}if(r.req_id!==id)return;
+    if(r.error)return end(no,Error(r.error.message||'Deriv error'));if(!done||done(r))end(ok,r)};
+  const cl=()=>end(no,Error('Demo connection closed'));
+  const t=setTimeout(()=>end(no,Error('Deriv did not answer in time')),ms);
+  ws.addEventListener('message',on);ws.addEventListener('close',cl);ws.send(JSON.stringify(Object.assign({req_id:id},msg)))});
+$('run').addEventListener('click',()=>{sess++});
+step=async function(){
+  if(!tok())return stopRun('Stopped: your Deriv session expired, please log in again');
+  if(busy)return;
+  const b=bot,d=botTick();if(d===null)return;
+  if((b.cond==='even'&&d%2)||(b.cond==='odd'&&d%2===0))return;
+  const ws=DW;
+  if(!ws||ws.readyState!==1||!ws.url.includes('/demo'))return stopRun('Stopped: demo account is not connected');
+  if(stake>100)return stopRun('Stopped: stake is above the 100 safety cap');
+  const even=b.fixed?b.side:evenSide;
+  const type=b.type==='EVENODD'?(even?'DIGITEVEN':'DIGITODD'):{OVER:'DIGITOVER',UNDER:'DIGITUNDER',DIFF:'DIGITDIFF'}[b.type];
+  const m=MK.find(x=>x[1]===b.sym);
+  if(!type||!m)return stopRun('Stopped: this bot cannot place demo orders');
+  const amount=Math.round(stake*100)/100,mine=sess,label=(b.type==='EVENODD'?(even?'Even':'Odd'):b.name);
+  busy=true;let id=null;
+  try{
+    const q={proposal:1,contract_type:type,underlying_symbol:m[0],currency:$('d-bal').textContent.split(' ')[1]||'USD',amount,basis:'stake',duration:1,duration_unit:'t'};
+    if(b.type!=='EVENODD')q.barrier=String(b.bar);
+    const p=(await ask(ws,q)).proposal;
+    if(mine!==sess||!running)return;
+    id=(await ask(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
+    const c=(await ask(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,30000)).proposal_open_contract;
+    const gain=Number(c.profit),win=gain>0;
+    totStake+=amount;pl+=gain;runs++;win?won++:lost++;
+    entry('DEMO '+label+' #'+id+' (stake '+amount.toFixed(2)+')',win?'w':'l',(win?'+':'')+gain.toFixed(2));
+    if(mine===sess){if(win)stake=b.stake;else{stake=stake*b.mul;if(b.type==='EVENODD'&&!b.fixed)evenSide=!evenSide}}
+    sum();
+    if(running&&mine===sess){if(pl>=b.tp)stopRun('Take profit reached');else if(pl<=-b.sl)stopRun('Stop loss reached')}
+  }catch(e){
+    const why=id?'Check trade #'+id+' in Deriv: '+e.message:'Stopped: '+e.message;
+    stopRun(why);entry(esc(why),'','');
+  }finally{busy=false}
+};
 })();
 </script>
 </body>

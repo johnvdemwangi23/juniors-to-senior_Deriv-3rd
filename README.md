@@ -2,9 +2,9 @@
 
 Single-page site: everything is in `index.html`.
 
-- Trades and bots are paper trades. Logging in with Deriv shows your demo account balance; no orders are sent to Deriv.
+- Quick bots (robots, scanner, quick strategy) place orders on your Deriv DEMO account. XML bots and Manual trader are paper trades.
 - The Scan button ranks recent Over/Under results on live ticks. It is not a prediction.
-- Stop all halts running bots. The daily loss limit counts paper bot trades only, per browser.
+- Stop all halts running bots. The daily loss limit counts bot trades only, per browser.
 - Prices come from Deriv's public feed. If the feed is unavailable, the page shows simulated prices.
 
 ## Publish with GitHub Pages
