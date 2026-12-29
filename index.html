@@ -1304,9 +1304,9 @@ $('mt-buys').onclick=async e=>{
     const p=(await derivAsk(ws,q)).proposal;
     if(!(Number(p.ask_price)<=100))throw Error('stake is above the 100 safety cap');
     id=(await derivAsk(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
-    buying=false;
+    buying=false;tradeToast('open',t,sym,Number(p.ask_price));
     const c=(await derivAsk(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,60000)).proposal_open_contract;
-    const g=Number(c.profit);mtLog('DEMO '+MLB[t]+' #'+id,g>0,g);addDay(g);done();
+    const g=Number(c.profit);mtLog('DEMO '+MLB[t]+' #'+id,g>0,g);addDay(g);tradeToast('close',t,sym,g,ct.startsWith('DIGIT')?c:null);done();
   }catch(x){alert(id?'Check trade #'+id+' in Deriv: '+x.message:'Trade not placed: '+x.message)}
   finally{if(!id)buying=false}
 };
@@ -1481,7 +1481,7 @@ setInterval(watch,700);
 #feed{font-size:0!important;flex:0 0 auto}#feed::before{font-size:13px}
 #p-mt .mt{align-items:stretch;min-width:0}#p-mt .mt-r>*,#p-mt .mt-box,#p-mt .mt>div>.card{width:100%;min-width:0;box-sizing:border-box}
 #mt-av{display:none!important}.mt-on .ann,.mt-on #announce{display:none}
-.mt-head{display:flex;gap:4px;flex-wrap:wrap}.mt-head select{flex:1 0 100%;min-width:0}#mt-val{min-width:0;width:0;flex:1}
+.mt-head{display:flex;gap:4px;flex-wrap:wrap}.mt-head select{flex:1 0 100%;min-width:0}#mt-val{min-width:0;width:100%;flex:1 1 auto}
 .mt-box #mt-digs{display:none!important}.mt-digit #mt-digs{display:grid!important}
 #mt-params input[type=range]{margin:2px 0!important}#mt-params b{font-size:13px}
 #p-mt #mt-buys{position:sticky;bottom:40px;z-index:12;background:var(--bg);box-shadow:0 -4px 14px rgba(0,0,0,.18)}
@@ -1494,6 +1494,37 @@ const sec=$('p-mt'),flag=()=>{document.body.classList.toggle('mt-on',!sec.classL
   sec.classList.toggle('mt-digit',!!$('mt-digs').children.length&&!!$('mt-params').querySelector('[data-d]')||/EVEN|ODD/.test($('mt-buys').innerHTML))};
 new MutationObserver(flag).observe(sec,{attributes:true,attributeFilter:['class']});
 new MutationObserver(flag).observe($('mt-buys'),{childList:true});flag();
+})();
+</script>
+<style>
+#toasts{position:fixed;top:64px;right:10px;width:min(360px,calc(100vw - 20px));z-index:60;display:grid;gap:8px;pointer-events:none}
+#toasts div{padding:10px 14px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.3);color:#16202a;background:#dfe5e8;line-height:1.5}
+#toasts .w{background:#d8f3ee}#toasts .l{background:#fde2e3}
+#mt-digs .mt-d{cursor:pointer;touch-action:manipulation}
+</style>
+<script>
+(()=>{
+const WIN='#2aa79b',LOSS='#e5484d',PICK='#2c3563';
+const box=document.createElement('div');box.id='toasts';box.setAttribute('role','status');document.body.append(box);
+let flash=null;
+window.tradeToast=(kind,t,sym,amount,c)=>{
+  const d=document.createElement('div'),name=esc(MLB[t]+' on '+iname(sym));
+  if(kind==='open')d.innerHTML='<b>Trade opened:</b> '+name+'<br>Stake: <b>'+amount.toFixed(2)+' USD</b>';
+  else{d.className=amount>0?'w':'l';d.innerHTML='<b>Trade closed:</b> '+name+'<br>Total profit/loss: <b>'+(amount>0?'+':'')+amount.toFixed(2)+' USD</b>';
+    if(c){const x=c.exit_spot_display_value??c.exit_tick_display_value??c.exit_spot??c.exit_tick,str=typeof x==='number'?x.toFixed(MS[sym].dec??2):String(x??'');
+      const n=parseInt(str.slice(-1),10);if(!isNaN(n)){flash={sym,d:n,win:amount>0};const mine=flash;setTimeout(()=>{if(flash===mine){flash=null;mtDraw()}},4000)}}}
+  box.append(d);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>d.remove(),5000)};
+// colour the chosen digit and, after a trade, the digit that decided it
+const paint=()=>{const pick=MT.type==='OU'||MT.type==='MD';
+  [...$('mt-digs').children].forEach((el,i)=>{const hit=flash&&flash.sym===MT.sym&&flash.d===i?(flash.win?WIN:LOSS):null,fill=hit||(pick&&i===MT.prm.b?PICK:null);
+    if(!fill)return;el.querySelector('circle').setAttribute('fill',fill);el.querySelectorAll('text').forEach(x=>x.setAttribute('fill','#fff'))})};
+const base=mtDraw;mtDraw=function(){base.apply(this,arguments);paint()};
+// tapping a circle selects the same digit as the number pad
+let down=null;const digs=$('mt-digs');
+digs.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+digs.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>10)return;down=null;
+  const el=document.elementFromPoint(e.clientX,e.clientY),d=el&&el.closest('.mt-d');
+  if(!d||(MT.type!=='OU'&&MT.type!=='MD'))return;MT.prm.b=[...digs.children].indexOf(d);mtDraw()});
 })();
 </script>
 </body>
