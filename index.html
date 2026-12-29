@@ -228,14 +228,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <div style="display:flex;gap:6px;align-items:end"><button class="scq">25</button><button class="scq">50</button><button class="scq">100</button><button id="sc-go">Stop</button></div></div>
 <div class="sc-stats"><div><small>Markets</small><b id="sc-m">10</b></div><div><small>Ticks scanned</small><b id="sc-t">0</b></div><div><small>Outside normal range</small><b id="sc-f">0</b></div></div>
 <div id="sc-now"></div><small style="display:block;margin-top:12px">Feed</small><div id="sc-feed" class="log"></div>
-<p><small>Ticks are live when connected, otherwise simulated. A window of ticks drifts from the expected percentages by chance, so a flag does not predict the next tick.</small></p></div>
+<p><small>Only live Deriv ticks are shown. A window of ticks drifts from the expected percentages by chance, so a flag does not predict the next tick.</small></p></div>
 </section><section id="p-live-old" class="hide"><div class="card"><h3>Live analysis <span style="font-weight:400;color:var(--mute)" id="lsrc">(simulated ticks)</span></h3>
   <div class="f" style="max-width:380px"><label>Market<select id="lsym"><option>Volatility 10</option><option>Volatility 25</option><option>Volatility 50</option><option>Volatility 75</option><option selected>Volatility 100</option></select></label>
   <label>Ticks<select id="lwin"><option>50</option><option selected>200</option><option>1000</option></select></label></div>
   <div class="dig" id="dig"></div><div id="lsum"></div></div></section>
 
 <section id="p-lab" class="hide">
-<div class="lab-hero"><h2>Analysis Lab</h2><p id="lab-sub">Simulated market data. Stream it, watch it, and test whether the digits are really random.</p>
+<div class="lab-hero"><h2>Analysis Lab</h2><p id="lab-sub">Waiting for live Deriv data. Stream it, watch it, and test whether the digits are really random.</p>
 <div class="lab-stats"><div><b id="lab-n">0</b><small>Ticks streamed</small></div><div><b id="lab-a">0</b><small>Active markets</small></div><div><b id="lab-f">0</b><small>Digit tests flagged</small></div></div></div>
 <div class="btool"><button id="lab-opt" aria-pressed="true">Options</button><button id="lab-mt5" aria-pressed="false">MT5</button></div>
 <div class="lab-grid" id="lab-grid"></div><div class="la-card" id="lab-det" style="display:none"></div>
@@ -325,7 +325,7 @@ function show(k){
 function toast(m){alert(m)}
 
 // ticks (simulated)
-let ticks=[];for(let i=0;i<300;i++)ticks.push(Math.floor(Math.random()*10));
+let ticks=[];
 function nextDigit(){const d=Math.floor(Math.random()*10);ticks.push(d);if(ticks.length>1000)ticks.shift();return d}
 
 // bot state
@@ -395,7 +395,7 @@ function drawLive(){
   const ev=s.filter(d=>d%2===0).length/(s.length||1)*100;
   $('lsum').textContent='Even '+ev.toFixed(1)+'% · Odd '+(100-ev).toFixed(1)+'% · last 20: '+s.slice(-20).join(' ');
 }
-setInterval(()=>{if(!running)nextDigit();if(!$('p-live').classList.contains('hide'))drawLive()},1000);
+
 ['lsym','lwin'].forEach(i=>$(i).onchange=drawLive);
 
 // risk
@@ -411,7 +411,7 @@ function drawRisk(){
 const MK=[['R_10','Volatility 10',3],['R_25','Volatility 25',3],['R_50','Volatility 50',4],['R_75','Volatility 75',4],['R_100','Volatility 100',2],['1HZ10V','Volatility 10 (1s)',2],['1HZ25V','Volatility 25 (1s)',2],['1HZ50V','Volatility 50 (1s)',2],['1HZ75V','Volatility 75 (1s)',2],['1HZ100V','Volatility 100 (1s)',2]];
 const MS={};
 function mtick(m){const s=MS[m[0]];s.p=Math.abs(s.p+(Math.random()-.5)*4);const str=s.p.toFixed(m[2]);s.t.push({d:+str.slice(-1),p:s.p});if(s.t.length>1000)s.t.shift()}
-MK.forEach(m=>{MS[m[0]]={p:1000+Math.random()*2000,t:[]};for(let i=0;i<1000;i++)mtick(m)});
+MK.forEach(m=>{MS[m[0]]={p:0,t:[]}});
 MK.forEach(m=>$('la-sym').add(new Option(m[1],m[0],false,m[0]==='R_100')));
 for(let i=0;i<10;i++)$('la-bar').add(new Option(i,i,false,i===4));
 const lr=(a,x,b2,y,c1,c2)=>`<div class="lr"><div><span>${a}</span><b>${x.toFixed(1)}%</b><i style="width:${x}%;background:${c1}"></i></div><div><span>${b2}</span><b>${y.toFixed(1)}%</b><i style="width:${y}%;background:${c2}"></i></div></div>`;
@@ -419,6 +419,7 @@ function laRender(){
   if($('p-live').classList.contains('hide'))return;
   const sym=$('la-sym').value,n=Math.min(1000,Math.max(10,+$('la-n').value||200)),b=+$('la-bar').value;
   const t=MS[sym].t.slice(-n),N=t.length,c=Array(10).fill(0);t.forEach(x=>c[x.d]++);
+  if(!N){$('la-main').innerHTML='<p>Waiting for live Deriv data…</p>';return}
   const pc=f=>t.filter(f).length/N*100,ev=pc(x=>x.d%2===0),rise=pc((x,i)=>i>0&&x.p>t[i-1].p),mx=Math.max(...c),mn=Math.min(...c),last=t[N-1].d;
   $('la-main').innerHTML=`<div class="lh"><div><h3>${MK.find(m=>m[0]===sym)[1]}</h3><small>${sym} · last ${N} ticks</small></div><div class="lastd"><small>Last digit</small><b>${last}</b></div></div>`
   +lr('Over '+b,pc(x=>x.d>b),'Under '+b,pc(x=>x.d<b),'#ff7b80','#7a9bff')+lr('Even',ev,'Odd',100-ev,'#ffc928','#e86bd0')+lr('Rise',rise,'Fall',100-rise,'#3ec9b1','#ff9255')
@@ -444,7 +445,7 @@ setInterval(()=>{if(!$('p-live').classList.contains('hide')){laRender();scan()}t
 const FX=[['EURUSD','EUR/USD',5,1.085],['GBPUSD','GBP/USD',5,1.27],['USDJPY','USD/JPY',3,151.2],['XAUUSD','XAU/USD',2,2650],['BTCUSD','BTC/USD',2,68000]];
 const FS={};
 function ftick(f){const s=FS[f[0]];s.p*=1+(Math.random()-.5)*.0006;s.h.push(s.p);if(s.h.length>300)s.h.shift()}
-FX.forEach(f=>{FS[f[0]]={p:f[3],h:[]};for(let i=0;i<300;i++)ftick(f)});
+FX.forEach(f=>{FS[f[0]]={p:0,h:[]}});
 const LAB={mode:'opt',sel:null,n:0};
 const lser=k=>MS[k]?MS[k].t.slice(-300).map(x=>x.p):FS[k].h;
 const CRIT=16.92;
@@ -456,11 +457,11 @@ function labRender(){
   $('lab-n').textContent=LAB.n;$('lab-a').textContent=MK.length+FX.length;
   $('lab-f').textContent=MK.filter(m=>chi(MS[m[0]].t)>CRIT).length;
   $('lab-grid').innerHTML=list.map(m=>{
-    const a=lser(m[0]),last=a[a.length-1],ch=(last/a[Math.max(0,a.length-100)]-1)*100,dec=m[2];
+    const a=lser(m[0]);if(!a.length)return `<button class="lab-c" data-k="${m[0]}"><b>${m[1]} <small>waiting</small></b><span class="pr">-</span></button>`;const last=a[a.length-1],ch=(last/a[Math.max(0,a.length-100)]-1)*100,dec=m[2];
     const x=MS[m[0]]?'<small>Last digit '+MS[m[0]].t.at(-1).d+' · '+(chi(MS[m[0]].t)>CRIT?'digits unusual':'digits look random')+'</small>':'<small>Last 100 ticks</small>';
-    return `<button class="lab-c" data-k="${m[0]}" aria-current="${LAB.sel===m[0]}"><b>${m[1]} <small>${(MS[m[0]]||FS[m[0]]).live?'● live':'simulated'}</small></b><span class="pr">${last.toFixed(dec)}</span><span class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</span>${spark(a.slice(-60),120,36)}${x}</button>`}).join('');
+    return `<button class="lab-c" data-k="${m[0]}" aria-current="${LAB.sel===m[0]}"><b>${m[1]} <small>${(MS[m[0]]||FS[m[0]]).live?'● live':'waiting'}</small></b><span class="pr">${last.toFixed(dec)}</span><span class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</span>${spark(a.slice(-60),120,36)}${x}</button>`}).join('');
   const k=LAB.sel;
-  if(!k){$('lab-det').style.display='none';return}
+  if(!k||lser(k).length<2){$('lab-det').style.display='none';return}
   const a=lser(k),hi=Math.max(...a),lo=Math.min(...a),d=a.slice(1).map((v,i)=>v-a[i]),mean=d.reduce((s,v)=>s+v,0)/d.length,sd=Math.sqrt(d.reduce((s,v)=>s+(v-mean)**2,0)/d.length);
   const nm=(MK.concat(FX)).find(m=>m[0]===k),dec=nm[2];let extra='';
   if(MS[k]){const t=MS[k].t,c=chi(t);let best=1,run=1;for(let i=1;i<t.length;i++){run=(t[i].d%2===t[i-1].d%2)?run+1:1;best=Math.max(best,run)}
@@ -470,7 +471,7 @@ function labRender(){
 }
 $('lab-grid').onclick=e=>{const b=e.target.closest('[data-k]');if(b){LAB.sel=b.dataset.k;labRender()}};
 [['lab-opt','opt'],['lab-mt5','mt5']].forEach(([id,m])=>$(id).onclick=()=>{LAB.mode=m;LAB.sel=null;$('lab-opt').setAttribute('aria-pressed',m==='opt');$('lab-mt5').setAttribute('aria-pressed',m==='mt5');labRender()});
-setInterval(()=>{FX.forEach(f=>{if(!FS[f[0]].live)ftick(f)});LAB.n+=MK.length+FX.length;labRender()},1000);
+setInterval(()=>{LAB.n+=MK.length+FX.length;labRender()},1000);
 
 // risk calculator v2
 function rkCalc(){
@@ -498,6 +499,7 @@ function tvRender(){
   for(let i=0;i<=4;i++){const v=hi-r*i/4,yy=y(v);svg+=`<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="#2a3541"/><text x="${W+6}" y="${yy+4}" font-size="11" fill="#8d9aa7">${v.toFixed(dec)}</text>`}
   cs.forEach((c,i)=>{const x=i*cw+cw/2,col=c.c>=c.o?'#3ec9b1':'#ff7b80';svg+=`<line x1="${x}" x2="${x}" y1="${y(c.h)}" y2="${y(c.l)}" stroke="${col}"/><rect x="${x-cw*.35}" width="${cw*.7}" y="${Math.min(y(c.o),y(c.c))}" height="${Math.max(1,Math.abs(y(c.o)-y(c.c)))}" fill="${col}"/>`});
   const L=cs[cs.length-1];
+  if(!L){$('tv-box').innerHTML='<p>Waiting for live Deriv data…</p>';return}
   $('tv-box').innerHTML=`<div class="lh"><h3>${nm[1]}</h3><small>O ${L.o.toFixed(dec)} H ${L.h.toFixed(dec)} L ${L.l.toFixed(dec)} C ${L.c.toFixed(dec)}</small></div>`+svg+'</svg>';
 }
 ['tv-sym','tv-g'].forEach(i=>$(i).oninput=tvRender);
@@ -536,10 +538,10 @@ setInterval(()=>{
 const LIVE={ws:null};
 const FXSYM={EURUSD:'frxEURUSD',GBPUSD:'frxGBPUSD',USDJPY:'frxUSDJPY',XAUUSD:'frxXAUUSD',BTCUSD:'cryBTCUSD'};
 const SYMKEY={};MK.forEach(m=>SYMKEY[m[0]]=m[0]);FX.forEach(f=>SYMKEY[FXSYM[f[0]]]=f[0]);
-function setFeed(t,ok){const e=$('feed');e.textContent=t;e.className='pill'+(ok?' ok':'');const s=$('lab-sub');if(s)s.textContent=ok?'Live Deriv market data. Any symbol Deriv is not streaming stays simulated and is tagged on its card. Test whether the digits are really random.':'Simulated market data. Stream it, watch it, and test whether the digits are really random.'}
+function setFeed(t,ok){const e=$('feed');e.textContent=t;e.className='pill'+(ok?' ok':'');const s=$('lab-sub');if(s)s.textContent=ok?'Live Deriv market data. Any symbol Deriv is not streaming shows as waiting. Test whether the digits are really random.':'Waiting for live Deriv data. Stream it, watch it, and test whether the digits are really random.'}
 function connectLive(){
   let got=false,ws;
-  try{ws=LIVE.ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public')}catch(e){setFeed('Simulated data',false);return setTimeout(connectLive,10000)}
+  try{ws=LIVE.ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public')}catch(e){setFeed('No live data, retrying',false);return setTimeout(connectLive,10000)}
   const to=setTimeout(()=>{if(!got){try{ws.close()}catch(e){}}},6000);
   const info=k=>MS[k]?{o:MS[k],dec:(MK.find(m=>m[0]===k)||[0,0,MS[k].dec||2])[2]}:{o:FS[k],dec:FX.find(f=>f[0]===k)[2]};
   ws.onopen=()=>{Object.keys(SYMKEY).forEach(sym=>{if(MS[SYMKEY[sym]])MS[SYMKEY[sym]].sub=true;ws.send(JSON.stringify({ticks_history:sym,count:MS[SYMKEY[sym]]?1000:300,end:'latest',style:'ticks',subscribe:1}))});mtVerify()};
@@ -560,7 +562,7 @@ function connectLive(){
     }
   };
   ws.onclose=()=>{clearTimeout(to);Object.values(MS).forEach(o=>{o.live=false;o.sub=false});FX.forEach(f=>FS[f[0]].live=false);
-    setFeed(got?'Live feed lost, retrying (simulated meanwhile)':'Simulated data (live feed unreachable)',false);setTimeout(connectLive,got?5000:10000)};
+    setFeed(got?'Live feed lost, retrying':'Live feed unreachable, retrying',false);setTimeout(connectLive,got?5000:10000)};
   ws.onerror=()=>{};
 }
 connectLive();
@@ -1110,7 +1112,7 @@ function run(){
   best=rows[0]||null;$('scan-load').hidden=!best;
   if(!best){$('scan-out').innerHTML='<p>No live data yet. Wait for the live feed, then scan again.</p>';return}
   const nm=r=>(r.type==='OVER'?'Over ':'Under ')+r.bar;
-  $('scan-out').innerHTML='<p><b>Highest recent: '+best.m+', '+nm(best)+'</b><br>Happened '+best.hit.toFixed(1)+'% of '+best.N+' ticks. Chance: '+best.exp+'%. Needed to break even (paper payout): '+best.need.toFixed(1)+'%.<br>Last 10 digits: '+best.last+'</p>'
+  $('scan-out').innerHTML='<p><b>Highest recent: '+best.m+', '+nm(best)+'</b><br>Happened '+best.hit.toFixed(1)+'% of '+best.N+' ticks. Chance: '+best.exp+'%. Needed to break even (estimated payout): '+best.need.toFixed(1)+'%.<br>Last 10 digits: '+best.last+'</p>'
     +'<table><tr><th>Market</th><th>Contract</th><th>Recent</th><th>Chance</th></tr>'+rows.slice(0,5).map(r=>'<tr><td>'+r.m+'</td><td>'+nm(r)+'</td><td>'+r.hit.toFixed(1)+'%</td><td>'+r.exp+'%</td></tr>').join('')+'</table>';
 }
 $('scan-fab').onclick=()=>{$('scan-dlg').showModal();run()};

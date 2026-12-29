@@ -5,7 +5,7 @@ Single-page site: everything is in `index.html`.
 - Quick bots (robots, scanner, quick strategy) place orders on your Deriv DEMO account. XML bots and Manual trader are paper trades.
 - The Scan button ranks recent Over/Under results on live ticks. It is not a prediction.
 - Stop all halts running bots. The daily loss limit counts bot trades only, per browser.
-- Prices come from Deriv's public feed. If the feed is unavailable, the page shows simulated prices.
+- Prices are live from Deriv’s public feed. Without it, the page shows “waiting” and no prices are made up.
 
 ## Publish with GitHub Pages
 Repository Settings > Pages > Deploy from a branch > `main`, `/ (root)`.
