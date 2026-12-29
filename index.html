@@ -335,7 +335,7 @@ let totStake=0;
 function resetSum(){totStake=0;$('bp-j').innerHTML='';bal=1000;pl=0;runs=0;won=0;lost=0;$('log').innerHTML='';sum()}
 function describe(b){return b.name+' · '+b.sym+' · stake '+b.stake+' · TP '+b.tp+' · SL '+b.sl}
 function loadBot(b){
-  X.active=false;if(X.running)xStop('Bot stopped');bot=b;ACT.src=b.src||'Quick strategy';
+  X.active=false;if(X.running)xStop('Bot stopped');if(running)stopRun('Bot stopped');bot=b;ACT.src=b.src||'Quick strategy';
   $('qs').close();renderActive();
 }
 $('q-load').onclick=()=>{
@@ -856,7 +856,7 @@ $('robots').innerHTML=R.map(r=>'').join('');renderRobots();const _unused=[].map(
 
 // ===== XML bot runner (Deriv Bot / Binary Bot files, paper trading on live ticks) =====
 const X={active:false,running:false,name:'',sym:'R_100',tradeType:'',contractType:'',opts:null,init:null,beforeStack:null,afterStack:null,tickStack:null,unsup:[],nblocks:0,vars:{},phase:'before',pos:null,last:null,ref:null,tick:null,halt:false,pending:null,again:false,warned:new Set(),timer:null};
-const XSUP=new Set(['trade','trade_definition','trade_definition_market','trade_definition_tradetype','trade_definition_contracttype','trade_definition_candleinterval','trade_definition_restartbuysell','trade_definition_restartonerror','trade_definition_tradeoptions','tradeOptions','before_purchase','after_purchase','tick_analysis','purchase','trade_again','variables_set','math_change','controls_if','controls_repeat_ext','controls_whileUntil','controls_for','notify','math_number','text','logic_boolean','math_arithmetic','math_single','math_round','math_modulo','math_number_property','math_random_int','math_random_float','logic_compare','logic_operation','logic_negate','logic_ternary','variables_get','text_join','tick','last_digit','balance','total_profit','total_runs','contract_check_result','read_details']);
+const XSUP=new Set(['during_purchase','check_sell','sell_at_market','trade','trade_definition','trade_definition_market','trade_definition_tradetype','trade_definition_contracttype','trade_definition_candleinterval','trade_definition_restartbuysell','trade_definition_restartonerror','trade_definition_tradeoptions','tradeOptions','before_purchase','after_purchase','tick_analysis','purchase','trade_again','variables_set','math_change','controls_if','controls_repeat_ext','controls_whileUntil','controls_for','notify','math_number','text','logic_boolean','math_arithmetic','math_single','math_round','math_modulo','math_number_property','math_random_int','math_random_float','logic_compare','logic_operation','logic_negate','logic_ternary','variables_get','text_join','tick','last_digit','balance','total_profit','total_runs','contract_check_result','read_details']);
 const XMAP={CALL:'RISE',CALLE:'RISE',PUT:'FALL',PUTE:'FALL',DIGITEVEN:'EVEN',DIGITODD:'ODD',DIGITOVER:'OVER',DIGITUNDER:'UNDER',DIGITMATCH:'MATCH',DIGITDIFF:'DIFF',ONETOUCH:'TOUCH',NOTOUCH:'NOTOUCH',EXPIRYRANGE:'ENDIN',EXPIRYMISS:'ENDOUT',RANGE:'STAYIN',UPORDOWN:'GOOUT',ASIANU:'ASIANU',ASIAND:'ASIAND'};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const xK=(e,t)=>[...e.children].filter(c=>c.localName===t);
@@ -890,6 +890,7 @@ function xe(b){
     case 'balance':{const v=parseFloat($('d-bal').textContent)||0;return F('BALANCE_TYPE')==='STR'?v.toFixed(2)+' USD':v}
     case 'total_profit':return pl;
     case 'total_runs':return runs;
+    case 'check_sell':return !!(X.oc&&X.oc.is_valid_to_sell);
     case 'contract_check_result':return !!X.last&&F('CHECK_RESULT')===(X.last.win?'win':'loss');
     case 'read_details':{const l=X.last;if(!l)return 0;const v=[0,l.stake,l.payout,l.profit,l.type,l.entry,0,l.exit,0,l.barrier][+F('DETAIL_INDEX')];return v===undefined?0:v}
     default:xw('Unsupported block "'+t+'" returned 0');return 0;
@@ -910,6 +911,7 @@ function xs(b,d){
       case 'controls_for':{const nm=F('VAR'),a=+V('FROM'),c=+V('TO'),st=Math.abs(+V('BY'))||1;let g=0;for(let i=a;(a<=c?i<=c:i>=c)&&g++<5000&&!X.halt;i+=a<=c?st:-st){X.vars[nm]=i;xs(xStmt(n,'DO'),d+1)}break}
       case 'notify':entry(esc(String(V('MESSAGE'))),'','');break;
       case 'purchase':X.pending=F('PURCHASE_LIST');X.halt=true;break;
+      case 'sell_at_market':X.wantSell=true;break;
       case 'trade_again':X.again=true;X.halt=true;break;
       default:xw('Unsupported block "'+t+'" was skipped');
     }
@@ -971,7 +973,7 @@ function needLogin(){if(tok())return false;$('gate').showModal();return true}
 $('gate-x').onclick=()=>$('gate').close();$('gate-login').onclick=()=>{$('gate').close();startLogin()};
 function xErr(m){const e=$('xml-msg');e.textContent=m;e.classList.remove('hide')}
 function xmlLoad(text,name){
-  $('xml-msg').classList.add('hide');if(X.running)xStop('Bot stopped');
+  $('xml-msg').classList.add('hide');if(X.running)xStop('Bot stopped');if(running)stopRun('Bot stopped');
   const doc=new DOMParser().parseFromString(text,'text/xml');
   if(doc.getElementsByTagName('parsererror').length)return xErr('This file is not valid XML.');
   const blocks=[...doc.getElementsByTagName('block')],ty=b=>b.getAttribute('type');
@@ -984,7 +986,7 @@ function xmlLoad(text,name){
   if(!opts)return xErr('No trade options block found.');
   const top=(t,n)=>{const b=blocks.find(x=>ty(x)===t);return b?xStmt(b,n):null};
   X.name=name;X.text=text;X.sym=sym;X.tradeType=fld(def,'TRADETYPE_LIST')||'';X.contractType=fld(def,'TYPE_LIST')||'';X.opts=opts;
-  X.init=xStmt(def,'INITIALIZATION');X.beforeStack=top('before_purchase','BEFOREPURCHASE_STACK');X.afterStack=top('after_purchase','AFTERPURCHASE_STACK');X.tickStack=top('tick_analysis','TICKANALYSIS_STACK');
+  X.init=xStmt(def,'INITIALIZATION');X.beforeStack=top('before_purchase','BEFOREPURCHASE_STACK');X.afterStack=top('after_purchase','AFTERPURCHASE_STACK');X.tickStack=top('tick_analysis','TICKANALYSIS_STACK');X.sellStack=top('during_purchase','DURING_PURCHASE_STACK');
   if(!X.beforeStack)return xErr('No Purchase conditions (before_purchase) with blocks inside was found.');
   const types=[...new Set(blocks.map(ty))];X.unsup=types.filter(t=>!XSUP.has(t));X.nblocks=blocks.length;
   X.active=true;X.mkname=mk[1];saveLib();renderActive();
@@ -1692,6 +1694,231 @@ new MutationObserver(quiet).observe(f,{childList:true,characterData:true,subtree
 const show=()=>{const v=parseFloat($('d-bal').textContent),t=isNaN(v)?'-':v.toFixed(2);if($('bal').textContent!==t)$('bal').textContent=t};
 new MutationObserver(show).observe($('d-bal'),{childList:true});
 new MutationObserver(show).observe($('bal'),{childList:true});show();
+})();
+</script>
+<!-- Block builder (Blockly). Its blocks are saved as Deriv Bot style XML and run by the XML runner above. -->
+<style>
+#p-builder .bside,#p-builder .bb>div:not(#jhb){display:none}
+#p-builder .bb{display:block}
+#p-builder aside.bright{margin-top:14px}
+main:has(>#p-builder:not(.hide)),.shell>main:has(>#p-builder:not(.hide)){max-width:none}
+.jhb-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.jhb-bar button{padding:7px 11px}
+.jhb-bar .qs{background:#07154e;border-color:#07154e;color:#fff;padding-inline:28px}
+#jhb-q{width:200px;max-width:100%}
+#jhb-msg{font-size:13px;color:var(--mute);margin-left:auto}#jhb-msg.bad{color:var(--stop)}
+#jhb-ws{height:calc(100vh - 290px);min-height:480px;border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative;isolation:isolate;z-index:0}
+#jhb-ws .blocklyToolboxDiv{background:var(--panel);color:var(--ink);border-right:1px solid var(--line);min-width:170px}
+#jhb-ws .blocklyTreeRow{height:auto;padding:9px 8px;margin:0;border-bottom:1px solid var(--line)}
+#jhb-ws .blocklyTreeLabel{font:600 14px 'Bricolage Grotesque',system-ui,sans-serif}
+#jhb-ws .jh-light>g:not(.blocklyDraggable) text,#jhb-ws .jh-light>g:not(.blocklyDraggable) text.blocklyDropdownText{fill:#1d2733!important}#jhb-ws .jh-light>g:not(.blocklyDraggable) image{filter:brightness(.25)}
+@media (max-width:700px){#jhb-ws{height:65vh}#jhb-ws .blocklyToolboxDiv{min-width:104px;max-width:120px}#jhb-ws .blocklyTreeLabel{font-size:12px;white-space:normal}#jhb-q,#jhb-msg{width:100%;margin:0}}
+</style>
+<script>
+(()=>{
+const URLB='https://cdn.jsdelivr.net/npm/blockly@11.2.2/',NAME='Bot builder';
+let ws=null,sig='',loading=false,committing=false,timer=0;
+const root=document.createElement('div');root.id='jhb';
+root.innerHTML=`<div class="jhb-bar"><button class="qs" data-a="qs">Quick strategy</button>
+<button data-a="reset" title="Reset blocks" aria-label="Reset blocks">⟲</button><button data-a="open">Open</button><button data-a="save">Save</button><button data-a="sort">Sort</button>
+<button data-a="chart">Chart</button><button data-a="digits">Digits</button><button data-a="undo" aria-label="Undo">↶</button><button data-a="redo" aria-label="Redo">↷</button>
+<button data-a="in" aria-label="Zoom in">＋</button><button data-a="out" aria-label="Zoom out">－</button></div>
+<div class="jhb-bar"><input id="jhb-q" type="search" placeholder="Search blocks" aria-label="Search blocks"><span id="jhb-msg" role="status">Loading blocks…</span></div><div id="jhb-ws"></div>`;
+document.querySelector('#p-builder .bb').prepend(root);
+const msg=(t,bad)=>{const e=$('jhb-msg');e.textContent=t;e.className=bad?'bad':''};
+
+// ---- block definitions
+const TT={risefall:['Rise/Fall','callput',['CALL','PUT']],higherlower:['Higher/Lower','callput',['CALL','PUT']],touchnotouch:['Touch/No Touch','touchnotouch',['ONETOUCH','NOTOUCH']],
+  endsinout:['Ends Between/Outside','inout',['EXPIRYRANGE','EXPIRYMISS']],staysinout:['Stays Between/Goes Outside','inout',['RANGE','UPORDOWN']],asians:['Asian Up/Down','asian',['ASIANU','ASIAND']],
+  matchesdiffers:['Matches/Differs','digits',['DIGITMATCH','DIGITDIFF']],evenodd:['Even/Odd','digits',['DIGITEVEN','DIGITODD']],overunder:['Over/Under','digits',['DIGITOVER','DIGITUNDER']]};
+const CN={CALL:'Rise / Higher',PUT:'Fall / Lower',ONETOUCH:'Touch',NOTOUCH:'No Touch',EXPIRYRANGE:'Ends Between',EXPIRYMISS:'Ends Outside',RANGE:'Stays Between',UPORDOWN:'Goes Outside',ASIANU:'Asian Up',ASIAND:'Asian Down',DIGITMATCH:'Matches',DIGITDIFF:'Differs',DIGITEVEN:'Even',DIGITODD:'Odd',DIGITOVER:'Over',DIGITUNDER:'Under'};
+const NAVY='#07154e',GREY='#e4e6ea';
+const light=b=>{if(b.getSvgRoot&&b.getSvgRoot())b.getSvgRoot().classList.add('jh-light')};
+function define(){
+  const B=Blockly.Blocks,dd=o=>new Blockly.FieldDropdown(o),pairs=o=>Object.entries(o).map(([v,n])=>[n,v]);
+  const def=(type,init,extra)=>{B[type]=Object.assign({init(){init.call(this,this);if(this.getColour()===GREY)setTimeout(()=>light(this))}},extra||{})};
+  const stack=b=>{b.setPreviousStatement(true);b.setNextStatement(true);b.setColour(GREY)};
+  const rootBlock=(type,title,name,label)=>def(type,b=>{b.appendDummyInput().appendField(title);const s=b.appendStatementInput(name);if(label)s.appendField(label);b.setColour(NAVY)});
+  def('trade_definition',b=>{b.appendDummyInput().appendField('1. Trade parameters');b.appendStatementInput('TRADE_OPTIONS');b.appendDummyInput().appendField('Run once at start:');b.appendStatementInput('INITIALIZATION');b.appendDummyInput().appendField('Trade options:');b.appendStatementInput('SUBMARKET');b.setColour(NAVY)});
+  def('trade_definition_market',b=>{b.appendDummyInput().appendField('Market:').appendField(dd([['synthetic_index','synthetic_index']]),'MARKET_LIST').appendField('>').appendField(dd([['random_index','random_index']]),'SUBMARKET_LIST').appendField('>').appendField(dd(MK.map((m,i)=>[(i?'':'\u200b')+m[1]+' Index'+(i?'':'\u200b'),m[0]])),'SYMBOL_LIST');stack(b)});
+  def('trade_definition_tradetype',b=>{const cats=[...new Set(Object.values(TT).map(t=>t[1]))];
+    b.appendDummyInput().appendField('Trade Type:').appendField(dd(cats.map(c=>[c,c])),'TRADETYPECAT_LIST').appendField('>').appendField(dd(Object.entries(TT).map(([v,t])=>[t[0],v])),'TRADETYPE_LIST');stack(b)},
+    {onchange(){if(this.isInFlyout)return;const t=TT[this.getFieldValue('TRADETYPE_LIST')];if(t&&this.getFieldValue('TRADETYPECAT_LIST')!==t[1])this.setFieldValue(t[1],'TRADETYPECAT_LIST')}});
+  def('trade_definition_contracttype',b=>{b.appendDummyInput().appendField('Contract Type:').appendField(dd([['Both','both'],...pairs(CN)]),'TYPE_LIST');stack(b)});
+  def('trade_definition_candleinterval',b=>{b.appendDummyInput().appendField('Candle interval (not used here):').appendField(dd([['1 minute','60'],['2 minutes','120'],['3 minutes','180'],['5 minutes','300'],['10 minutes','600'],['15 minutes','900'],['30 minutes','1800'],['1 hour','3600']]),'CANDLEINTERVAL_LIST');stack(b)});
+  [['trade_definition_restartbuysell','TIME_MACHINE_ENABLED','Restart buy/sell on error (not used here):'],['trade_definition_restartonerror','RESTARTONERROR','Restart last trade on error (not used here):']].forEach(([t,f,l])=>def(t,b=>{b.appendDummyInput().appendField(l).appendField(new Blockly.FieldCheckbox('FALSE'),f);stack(b)}));
+  const OPT=[['PREDICTION','has_prediction','Prediction:'],['BARRIEROFFSET','has_first_barrier','Barrier offset:'],['SECONDBARRIEROFFSET','has_second_barrier','Low barrier offset:']];
+  def('trade_definition_tradeoptions',b=>{b.appendDummyInput().appendField('Duration:').appendField(dd([['Ticks','t'],['Seconds','s'],['Minutes','m']]),'DURATIONTYPE_LIST');b.appendValueInput('DURATION');b.appendValueInput('AMOUNT').appendField('Stake:');b.setInputsInline(true);stack(b)},{
+    setOpt(want){OPT.forEach(([n,,l],i)=>{if(want[i]&&!this.getInput(n))this.appendValueInput(n).appendField(l);else if(!want[i]&&this.getInput(n))this.removeInput(n)})},
+    mutationToDom(){const m=Blockly.utils.xml.createElement('mutation');OPT.forEach(([n,a])=>m.setAttribute(a,!!this.getInput(n)));return m},
+    domToMutation(m){this.setOpt(OPT.map(([,a])=>m.getAttribute(a)==='true'))},
+    onchange(){if(this.isInFlyout||loading)return;const d=this.workspace.getBlocksByType('trade_definition_tradetype')[0];if(!d)return;const t=d.getFieldValue('TRADETYPE_LIST');
+      const want=[/matchesdiffers|overunder/.test(t),/higherlower|touch|inout/.test(t),/inout/.test(t)];
+      if(want.every((w,i)=>w===!!this.getInput(OPT[i][0])))return;this.setOpt(want);
+      OPT.forEach(([n],i)=>{const inp=this.getInput(n);if(inp&&!inp.connection.targetBlock())inp.connection.setShadowState({type:'math_number',fields:{NUM:[4,1,-1][i]}})})}});
+  rootBlock('before_purchase','2. Purchase conditions','BEFOREPURCHASE_STACK');
+  rootBlock('during_purchase','3. Sell conditions (optional)','DURING_PURCHASE_STACK');
+  rootBlock('after_purchase','4. Restart trading conditions','AFTERPURCHASE_STACK');
+  rootBlock('tick_analysis','Run on every tick','TICKANALYSIS_STACK');
+  def('purchase',b=>{b.appendDummyInput().appendField('Purchase').appendField(dd(pairs(CN)),'PURCHASE_LIST');b.setPreviousStatement(true);b.setColour(GREY)});
+  def('trade_again',b=>{b.appendDummyInput().appendField('Trade again');b.setPreviousStatement(true);b.setColour(GREY)});
+  def('sell_at_market',b=>{b.appendDummyInput().appendField('Sell at market');stack(b)});
+  def('notify',b=>{b.appendValueInput('MESSAGE').appendField('Notify');stack(b)});
+  const val=(t,label,type,c)=>def(t,b=>{b.appendDummyInput().appendField(label);b.setOutput(true,type);b.setColour(c||'#3d5a80')});
+  val('check_sell','Sell is available','Boolean');val('tick','Latest tick','Number');val('last_digit','Last digit','Number');val('total_profit','Total profit','Number');val('total_runs','Number of runs','Number');
+  def('balance',b=>{b.appendDummyInput().appendField('Balance').appendField(dd([['number','NUM'],['text','STR']]),'BALANCE_TYPE');b.setOutput(true);b.setColour('#3d5a80')});
+  def('contract_check_result',b=>{b.appendDummyInput().appendField('Result is').appendField(dd([['win','win'],['loss','loss']]),'CHECK_RESULT');b.setOutput(true,'Boolean');b.setColour('#3d5a80')});
+  def('read_details',b=>{b.appendDummyInput().appendField('Contract detail:').appendField(dd([['buy price','1'],['payout','2'],['profit','3'],['contract type','4'],['entry spot','5'],['exit spot','7'],['barrier','9']]),'DETAIL_INDEX');b.setOutput(true);b.setColour('#3d5a80')});
+}
+
+// ---- toolbox
+const num=n=>({shadow:{type:'math_number',fields:{NUM:n}}}),it=(type,x)=>Object.assign({kind:'block',type},x||{}),cat=(name,contents,x)=>Object.assign({kind:'category',name,contents},x||{});
+const custom={variables_set:{},math_change:{inputs:{DELTA:num(1)}}};
+const tradeOpts=()=>it('trade_definition_tradeoptions',{inputs:{DURATION:num(1),AMOUNT:num(1)}});
+const groups=()=>({
+  'Trade parameters':[it('trade_definition'),it('trade_definition_market'),it('trade_definition_tradetype'),it('trade_definition_contracttype'),tradeOpts()],
+  'Purchase conditions':[it('before_purchase'),it('purchase')],
+  'Sell conditions (optional)':[it('during_purchase'),it('controls_if',{inputs:{IF0:{block:{type:'check_sell'}},DO0:{block:{type:'sell_at_market'}}}}),it('check_sell'),it('sell_at_market')],
+  'Restart trading':[it('after_purchase'),it('trade_again'),it('contract_check_result')],
+  'Analysis':[it('tick_analysis'),it('tick'),it('last_digit'),it('read_details'),it('total_profit'),it('total_runs'),it('balance')],
+  'Logic':[it('controls_if'),it('logic_compare'),it('logic_operation'),it('logic_negate'),it('logic_boolean'),it('logic_ternary')],
+  'Maths':[it('math_number'),it('math_arithmetic',{inputs:{A:num(1),B:num(1)}}),it('math_single',{inputs:{NUM:num(9)}}),it('math_round',{inputs:{NUM:num(3.5)}}),it('math_modulo',{inputs:{DIVIDEND:num(10),DIVISOR:num(3)}}),it('math_number_property',{inputs:{NUMBER_TO_CHECK:num(2)}}),it('math_random_int',{inputs:{FROM:num(0),TO:num(9)}})],
+  'Loops':[it('controls_repeat_ext',{inputs:{TIMES:num(3)}}),it('controls_whileUntil'),it('controls_for',{inputs:{FROM:num(1),TO:num(10),BY:num(1)}})],
+  'Text':[it('text'),it('text_join'),it('notify',{inputs:{MESSAGE:{shadow:{type:'text',fields:{TEXT:'Hello'}}}}})]});
+function toolbox(q){
+  const g=groups(),top=Object.keys(g).slice(0,4).map(n=>cat(n,g[n]));
+  const list=[...top,cat('Analysis',g.Analysis),cat('Utility',['Logic','Maths','Loops','Text'].map(n=>cat(n,g[n])).concat({kind:'category',name:'Variables',custom:'VARIABLE'}))];
+  if(q){const seen=new Set(),hits=[];Object.entries(g).forEach(([n,l])=>l.forEach(b=>{if((n+' '+b.type).replace(/_/g,' ').toLowerCase().includes(q)&&!seen.has(b.type)){seen.add(b.type);hits.push(b)}}));list.unshift(cat('Search results',hits))}
+  return{kind:'categoryToolbox',contents:list};
+}
+
+// ---- XML
+const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F=(n,v)=>`<field name="${n}">${E(v)}</field>`,BL=(t,inner,attr)=>`<block type="${t}"${attr||''}>${inner||''}</block>`,V=(n,b)=>`<value name="${n}">${b}</value>`,ST=(n,b)=>`<statement name="${n}">${b}</statement>`;
+const chain=a=>a.reduceRight((next,b)=>b.replace(/<\/block>$/,(next?`<next>${next}</next>`:'')+'</block>'),'');
+const N=n=>BL('math_number',F('NUM',n)),set=(v,b)=>BL('variables_set',F('VAR',v)+V('VALUE',b)),get=v=>BL('variables_get',F('VAR',v));
+function program({sym,type,buys,stake,pred,init,before,after}){
+  const t=TT[type];
+  const market=chain([BL('trade_definition_market',F('MARKET_LIST','synthetic_index')+F('SUBMARKET_LIST','random_index')+F('SYMBOL_LIST',sym)),BL('trade_definition_tradetype',F('TRADETYPECAT_LIST',t[1])+F('TRADETYPE_LIST',type)),BL('trade_definition_contracttype',F('TYPE_LIST',buys))]);
+  const opts=BL('trade_definition_tradeoptions',`<mutation has_prediction="${pred!==undefined}" has_first_barrier="false" has_second_barrier="false"></mutation>`+F('DURATIONTYPE_LIST','t')+V('DURATION',N(1))+V('AMOUNT',stake)+(pred!==undefined?V('PREDICTION',N(pred)):''));
+  return '<xml xmlns="https://developers.google.com/blockly/xml">'
+    +BL('trade_definition',ST('TRADE_OPTIONS',market)+(init?ST('INITIALIZATION',init):'')+ST('SUBMARKET',opts),' x="20" y="20"')
+    +BL('before_purchase',ST('BEFOREPURCHASE_STACK',before),' x="20" y="560"')
+    +BL('during_purchase','',' x="780" y="20"')
+    +BL('after_purchase',ST('AFTERPURCHASE_STACK',after),' x="780" y="200"')+'</xml>';
+}
+const START=()=>program({sym:'1HZ100V',type:'risefall',buys:'both',stake:N(1),before:BL('purchase',F('PURCHASE_LIST','CALL')),after:BL('trade_again')});
+// blocks that do what a quick bot (robot, scanner, quick strategy) does
+function botXml(b){
+  const m=MK.find(x=>x[1]===b.sym),sw=b.type==='EVENODD'&&!b.fixed;
+  const type={EVENODD:'evenodd',OVER:'overunder',UNDER:'overunder',MATCH:'matchesdiffers',DIFF:'matchesdiffers'}[b.type];
+  const code=b.type==='EVENODD'?(b.side===false&&b.fixed?'DIGITODD':'DIGITEVEN'):{OVER:'DIGITOVER',UNDER:'DIGITUNDER',MATCH:'DIGITDIFF',DIFF:'DIGITDIFF'}[b.type];
+  const buy=c=>BL('purchase',F('PURCHASE_LIST',c)),iff=(c,d,el)=>BL('controls_if',(el?'<mutation else="1"></mutation>':'')+V('IF0',c)+ST('DO0',d)+(el?ST('ELSE',el):''));
+  let before=sw?iff(get('even'),buy('DIGITEVEN'),buy('DIGITODD')):buy(code);
+  if(b.cond==='even'||b.cond==='odd')before=iff(BL('math_number_property',F('PROPERTY',b.cond.toUpperCase())+V('NUMBER_TO_CHECK',BL('last_digit'))),before);
+  const win=set('stake',N(b.stake));
+  const loss=chain([set('stake',BL('math_arithmetic',F('OP','MULTIPLY')+V('A',get('stake'))+V('B',N(b.mul))))].concat(sw?[set('even',BL('logic_negate',V('BOOL',get('even'))))]:[]));
+  const cmp=(op,n)=>BL('logic_compare',F('OP',op)+V('A',BL('total_profit'))+V('B',N(n)));
+  const after=chain([iff(BL('contract_check_result',F('CHECK_RESULT','win')),win,loss),iff(BL('logic_operation',F('OP','AND')+V('A',cmp('LT',b.tp))+V('B',cmp('GT',-b.sl))),BL('trade_again'))]);
+  return program({sym:m?m[0]:'R_100',type,buys:code,stake:get('stake'),pred:b.type==='EVENODD'?undefined:b.bar,init:chain([set('stake',N(b.stake))].concat(sw?[set('even',BL('logic_boolean',F('BOOL','TRUE')))]:[])),before,after});
+}
+// accept older layouts: market blocks inside SUBMARKET, or no mutation on trade options
+function tidy(text){
+  const d=new DOMParser().parseFromString(text,'text/xml'),all=[...d.getElementsByTagName('block')],kid=(e,t,n)=>[...e.children].find(c=>c.localName===t&&(!n||c.getAttribute('name')===n));
+  all.filter(b=>b.getAttribute('type')==='trade_definition_tradeoptions').forEach(o=>{if(!kid(o,'mutation')){const m=d.createElementNS(o.namespaceURI,'mutation');
+    [['has_prediction','PREDICTION'],['has_first_barrier','BARRIEROFFSET'],['has_second_barrier','SECONDBARRIEROFFSET']].forEach(([a,n])=>m.setAttribute(a,!!kid(o,'value',n)));o.prepend(m)}});
+  const def=all.find(b=>b.getAttribute('type')==='trade_definition'),sub=def&&kid(def,'statement','SUBMARKET'),first=sub&&kid(sub,'block');
+  if(def&&!kid(def,'statement','TRADE_OPTIONS')&&first&&first.getAttribute('type')==='trade_definition_market'){
+    const o=all.find(b=>b.getAttribute('type')==='trade_definition_tradeoptions');if(o){o.parentNode.remove();sub.setAttribute('name','TRADE_OPTIONS');const s=d.createElementNS(def.namespaceURI,'statement');s.setAttribute('name','SUBMARKET');s.append(o);def.append(s)}}
+  return d.documentElement;
+}
+const signature=()=>Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(ws)).replace(/ (id|x|y)="[^"]*"/g,'');
+function load(text){
+  loading=true;Blockly.Events.disable();
+  const keep=Blockly.Xml.workspaceToDom(ws);
+  try{ws.clear();Blockly.Xml.domToWorkspace(tidy(text),ws);ws.getAllBlocks(false).forEach(light_);msg('Ready');return true}
+  catch(e){ws.clear();Blockly.Xml.domToWorkspace(keep,ws);msg('This file has blocks the builder cannot show. It can still run from the Dashboard; editing here replaces it.',true);return false}
+  finally{Blockly.Events.enable();sig=signature();loading=false}
+}
+const light_=b=>{if(b.getColour()===GREY)light(b)};
+function mirror(){
+  if(!ws||committing)return;
+  if(X.active){if(X.name!==NAME)load(X.text)}else if(bot)load(botXml(bot));
+}
+function problem(){
+  const one=t=>ws.getBlocksByType(t).filter(b=>b.isEnabled());
+  for(const t of ['trade_definition','before_purchase','after_purchase','during_purchase','trade_definition_market','trade_definition_tradeoptions'])if(one(t).length>1)return 'Keep only one of each main block.';
+  for(const t of ['trade_definition','trade_definition_market','trade_definition_tradetype','trade_definition_tradeoptions','before_purchase'])if(!one(t).length)return 'Add the '+t.replace(/_/g,' ')+' block.';
+  if(one('trade_definition_tradeoptions')[0].getRootBlock().type!=='trade_definition')return 'Put the trade options inside Trade parameters.';
+  const type=one('trade_definition_tradetype')[0].getFieldValue('TRADETYPE_LIST'),buys=one('purchase').filter(b=>b.getRootBlock().type==='before_purchase');
+  if(!buys.length)return 'Add a Purchase block inside Purchase conditions.';
+  const wrong=buys.find(b=>!TT[type][2].includes(b.getFieldValue('PURCHASE_LIST')));
+  if(wrong)return '"'+CN[wrong.getFieldValue('PURCHASE_LIST')]+'" does not belong to '+TT[type][0]+'. Change the Purchase block.';
+  return '';
+}
+// turn the blocks into the active bot
+function commit(){
+  if(!ws)return false;clearTimeout(timer);timer=0;
+  stopAll('Bot stopped: blocks changed');
+  const why=problem();bot=null;X.active=false;
+  if(why){msg(why,true);renderActive();return false}
+  committing=true;
+  try{xmlLoad(Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(ws)),NAME)}finally{committing=false}
+  if(!X.active){msg($('xml-msg').textContent||'These blocks cannot run.',true);return false}
+  msg('Ready. Press RUN.');return true;
+}
+function stopAll(why){if(X.running)xStop(why);if(running)stopRun(why)}
+
+// ---- workspace
+function start(){
+  define();
+  const dark=getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0,3).reduce((a,b)=>a+ +b,0)<200;
+  const theme=Blockly.Theme.defineTheme('jh'+(dark?'d':'l'),{base:Blockly.Themes.Classic,componentStyles:dark?{workspaceBackgroundColour:'#0f151b',flyoutBackgroundColour:'#18212a',flyoutOpacity:1,scrollbarColour:'#3a4753'}:{workspaceBackgroundColour:'#fff',flyoutBackgroundColour:'#f4f6f8',flyoutOpacity:1}});
+  ws=Blockly.inject('jhb-ws',{toolbox:toolbox(''),theme,renderer:'zelos',media:URLB+'media/',trashcan:true,move:{scrollbars:true,drag:true,wheel:true},zoom:{startScale:innerWidth<700?.5:.7,maxScale:1.5,minScale:.3}});
+  load(START());
+  mirror();ws.scroll(0,0);
+  ws.addChangeListener(e=>{if(loading||e.isUiEvent)return;clearTimeout(timer);timer=setTimeout(()=>{timer=0;const s=signature();if(s!==sig){sig=s;commit()}},300)});
+  new ResizeObserver(()=>{if($('jhb-ws').offsetParent)Blockly.svgResize(ws)}).observe($('jhb-ws'));
+}
+let asked=false;
+function ensure(){
+  if(ws){Blockly.svgResize(ws);return}
+  if(asked)return;asked=true;msg('Loading blocks…');
+  const s=document.createElement('script');s.src=URLB+'blockly.min.js';
+  s.onload=()=>{try{start()}catch(e){msg('The block editor failed to start: '+e.message,true)}};
+  s.onerror=()=>{asked=false;s.remove();msg('Could not load the block editor. Check your connection, then reopen this tab.',true)};
+  document.head.append(s);
+}
+const baseRender=renderActive;renderActive=function(){baseRender.apply(this,arguments);mirror()};
+const baseSave=saveLib;saveLib=function(){if(X.name!==NAME)baseSave()};
+new MutationObserver(()=>{if(!$('p-builder').classList.contains('hide'))ensure()}).observe($('p-builder'),{attributes:true,attributeFilter:['class']});
+if(!$('p-builder').classList.contains('hide'))ensure();
+// RUN on the builder uses what is on screen
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#run')||!ws||running||X.running||$('p-builder').classList.contains('hide'))return;
+  if((timer&&signature()!==sig)||(!bot&&!X.active)){sig=signature();if(!commit()){e.stopImmediatePropagation();$('rstat').textContent='Fix the blocks first'}}
+},true);
+root.querySelector('.jhb-bar').onclick=e=>{const a=e.target.dataset.a;if(!a)return;
+  if(a==='qs')return $('qs').showModal();if(a==='chart')return show('tv');if(a==='digits')return show('live');if(a==='open')return $('file').click();
+  if(!ws)return;
+  if(a==='undo')ws.undo(false);if(a==='redo')ws.undo(true);if(a==='in')ws.zoomCenter(1);if(a==='out')ws.zoomCenter(-1);if(a==='sort')ws.cleanUp();
+  if(a==='reset'&&confirm('Replace your blocks with the starting set?')){load(START());commit()}
+  if(a==='save'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([Blockly.Xml.domToText(Blockly.Xml.workspaceToDom(ws))],{type:'text/xml'}));l.download='juniors-hub-bot.xml';l.click()}};
+let qt=0;$('jhb-q').oninput=e=>{if(!ws)return;const q=e.target.value.trim().toLowerCase();ws.updateToolbox(toolbox(q));const tb=ws.getToolbox();if(q)tb.selectItemByPosition(0);else tb.clearSelection()};
+})();
+</script>
+<script>
+(()=>{
+// Sell conditions: run them on every update of an open XML bot contract
+const base=derivAsk;let n=700000;
+window.derivAsk=function(ws,msg,done,ms){
+  if(!(msg.proposal_open_contract&&done&&X.phase==='demo'&&X.sellStack))return base(ws,msg,done,ms);
+  let sold=false;
+  return base(ws,msg,r=>{const c=r.proposal_open_contract;
+    if(c&&Number(c.is_sold)!==1&&X.running&&!sold){X.oc=c;X.wantSell=false;xRun(X.sellStack);
+      if(X.wantSell&&c.is_valid_to_sell){sold=true;ws.send(JSON.stringify({sell:msg.contract_id,price:0,req_id:++n}));entry(esc('Sell requested for #'+msg.contract_id),'','')}X.oc=null}
+    return done(r)},ms);
+};
 })();
 </script>
 </body>
