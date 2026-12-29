@@ -1540,7 +1540,7 @@ digs.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.c
 <script>
 (()=>{
 const type=$('mt-type'),card=type.closest('.card'),label=card.querySelector('label'),mq=matchMedia('(max-width:700px)');
-const place=()=>{if(mq.matches){$('mt-sym').after(type);card.style.display='none'}else{label.after(type);card.style.display=''}};
+const place=()=>{$('mt-sym').after(type);card.style.display='none'};
 type.setAttribute('aria-label','Trade type');mq.addEventListener('change',place);place();
 })();
 </script>
@@ -1582,5 +1582,34 @@ const base=mtDraw;mtDraw=function(){base.apply(this,arguments);show()};
 setInterval(refresh,700);
 })();
 </script>
+<style>
+@media (min-width:1100px){
+.mt-on #side{display:none}
+#p-mt .mt{grid-template-columns:minmax(0,1fr) 300px}
+#p-mt .mt-head{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:8px;background:var(--bg)}
+#p-mt .mt-head select{font-weight:700}#p-mt .mt-head>div{margin-left:auto}
+#mt-av{display:none!important}
+#mt-chart svg{height:400px;width:100%}
+.mt-digit #mt-chart{display:none}
+.mt-r>.card{margin:0 0 8px!important;padding:10px}
+.mt-r>.card:last-child{display:none}
+#mt-buys .mtb{font-weight:700;padding:16px}
+}
+</style>
+<style>
+@media (min-width:1100px){
+.mt-on main,.mt-on main>*,#p-mt{max-width:none!important}
+#p-mt .mt-head{flex-direction:row!important;flex-wrap:nowrap!important}
+#p-mt .mt-head select{width:auto!important;flex:0 0 auto!important;margin:0!important;min-width:0}
+#p-mt .mt-head>div{white-space:nowrap}
+#p-mt .mt-box{padding:10px}
+#mt-chart svg{height:calc(100vh - 300px)!important;min-height:300px}
+.mt-on .ann{display:none}
+#p-mt #mt-val{min-width:0;width:100%;flex:1 1 0}
+.mt-r>.card:has(#mt-bal){display:none}
+.mt-box #mt-digs{display:none}.mt-digit #mt-digs{display:grid}
+}
+</style>
+<style>@media (min-width:1100px){.mt-on #scan-fab{right:auto;left:64px}}</style>
 </body>
 </html>
