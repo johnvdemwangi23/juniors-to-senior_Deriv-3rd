@@ -310,7 +310,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="act"><button onclick="$('qs').close()">Cancel</button><button class="primary" id="q-load">Load strategy</button></div>
 </dialog>
 
-<dialog id="gate"><h3 style="margin-top:0">Log in to trade</h3><p>You need to log in with Deriv before you can run a bot or place a trade. Quick bots place orders on your Deriv demo account. XML bots are paper trades.</p>
+<dialog id="gate"><h3 style="margin-top:0">Log in to trade</h3><p>You need to log in with Deriv before you can run a bot or place a trade. Quick bots place orders on your Deriv demo account. XML bots use it too.</p>
 <div class="act"><button id="gate-x">Cancel</button><button class="primary" id="gate-login">Log in with Deriv</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -917,7 +917,7 @@ function xToggle(){X.running?xStop('Bot stopped'):xStart()}
 function xStart(){
   if(!X.beforeStack||needLogin())return;
   resetSum();X.vars={};X.warned=new Set();X.phase='before';X.pos=null;X.last=null;X.ref=null;X.tick=null;X.running=true;
-  xUi(true,'Bot is running');entry(esc('Started '+X.name+' on '+X.sym+' (paper trading, live ticks)'),'','');
+  xUi(true,'Bot is running');entry(esc('Started '+X.name+' on '+X.sym+' (Deriv demo account)'),'','');
   xRun(X.init);if(!X.running)return;
   X.timer=setInterval(xPoll,250);
 }
@@ -949,11 +949,11 @@ function xBuy(ptype){
   bal-=stake;totStake+=stake;sum();
   X.pos={t,q,dur,stake,pay,ptype,entry:X.tick.p,got:[]};X.phase='in';
 }
-function xSettle(){
-  const p=X.pos,g=p.got.slice(0,p.dur),R=[0,...g.map(x=>x.p-p.entry)],lt=g[g.length-1],win=!!mtEval(p.t,R,p.q,lt.d);
-  const profit=win?p.pay-p.stake:-p.stake;if(win)bal+=p.pay;pl+=profit;runs++;win?won++:lost++;sum();
+function xSettle(r){
+  const p=X.pos,g=p.got.slice(0,p.dur),R=[0,...g.map(x=>x.p-p.entry)],lt=g[g.length-1],win=r?r.gain>0:!!mtEval(p.t,R,p.q,lt.d);
+  const profit=r?r.gain:win?p.pay-p.stake:-p.stake;if(win&&!r)bal+=p.pay;pl+=profit;runs++;win?won++:lost++;sum();
   X.last={win,profit,stake:p.stake,payout:win?p.pay:0,type:p.ptype,entry:p.entry,exit:lt.p,barrier:p.q.k};
-  entry(esc(MLB[p.t]+' ('+p.dur+' tick'+(p.dur>1?'s':'')+') '+(/RISE|FALL|HIGHER|LOWER|TOUCH|ASIAN|ENDIN|ENDOUT|STAY|GOOUT/.test(p.t)?'exit '+lt.p.toFixed(3):'digit '+lt.d)+', stake '+p.stake.toFixed(2)),win?'w':'l',(profit>=0?'+':'')+profit.toFixed(2));
+  entry(esc((r?'DEMO #'+r.id+' ':'')+MLB[p.t]+' ('+p.dur+' tick'+(p.dur>1?'s':'')+') '+(/RISE|FALL|HIGHER|LOWER|TOUCH|ASIAN|ENDIN|ENDOUT|STAY|GOOUT/.test(p.t)?'exit '+lt.p.toFixed(3):'digit '+lt.d)+', stake '+p.stake.toFixed(2)),win?'w':'l',(profit>=0?'+':'')+profit.toFixed(2));
   X.pos=null;X.phase='after';
   const Lm=xLim();
   if(Lm.loss>0&&pl<=-Lm.loss)return xStop('Stopped: max loss of '+Lm.loss+' reached');
@@ -1340,6 +1340,43 @@ am.onclick=e=>{const a=e.target.dataset.a;if(a==='out')dLogout();if(a==='retry')
 setInterval(draw,1000);draw();
 // if the balance did not load after login, try again by itself
 let tries=0;setInterval(()=>{if(tok()&&$('d-bal').textContent==='-'&&tries<3){tries++;loadAccounts()}},8000);
+})();
+</script>
+<script>
+(()=>{
+// XML bots place their orders on the Deriv demo account
+const TY={MATCH:'DIGITMATCH',DIFF:'DIGITDIFF',EVEN:'DIGITEVEN',ODD:'DIGITODD',OVER:'DIGITOVER',UNDER:'DIGITUNDER',RISE:'CALL',FALL:'PUT',HIGHER:'CALL',LOWER:'PUT',TOUCH:'ONETOUCH',NOTOUCH:'NOTOUCH',ENDIN:'EXPIRYRANGE',ENDOUT:'EXPIRYMISS',STAYIN:'RANGE',GOOUT:'UPORDOWN',ASIANU:'ASIANU',ASIAND:'ASIAND'};
+let open=false;
+xBuy=async function(ptype){
+  if(open)return;
+  const o=X.opts,V=n=>{const b=xVal(o,n);return b?xe(b):undefined};
+  const stake=Math.round(+V('AMOUNT')*100)/100,dur=+V('DURATION')||1,unit=xField(o,'DURATIONTYPE_LIST')||'t',pred=+V('PREDICTION')||0,b1=V('BARRIEROFFSET'),b2=V('SECONDBARRIEROFFSET'),Lm=xLim();
+  let t=XMAP[ptype];if(X.tradeType==='higherlower')t=ptype==='CALL'?'HIGHER':ptype==='PUT'?'LOWER':t;
+  const ct=TY[t],ws=DW;
+  if(!ct)return xStop('Stopped: contract type "'+ptype+'" cannot place demo orders yet');
+  if(!(stake>0))return xStop('Stopped: stake is not a positive number');
+  if(stake>100||(Lm.stake>0&&stake>Lm.stake))return xStop('Stopped: stake '+stake+' is above the stake cap');
+  if(!ws||ws.readyState!==1||!ws.url.includes('/demo'))return xStop('Stopped: demo account is not connected');
+  const hi=parseFloat(b1)||0,lo=b2!==undefined?parseFloat(b2)||0:-hi,dec=MS[X.sym].dec??2,off=v=>(v<0?'-':'+')+Math.abs(v).toFixed(dec);
+  const q={proposal:1,contract_type:ct,underlying_symbol:X.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount:stake,basis:'stake',duration:dur,duration_unit:unit};
+  if(/^DIGIT(MATCH|DIFF|OVER|UNDER)$/.test(ct))q.barrier=String(pred);
+  if(['HIGHER','LOWER','TOUCH','NOTOUCH'].includes(t))q.barrier=off(hi);
+  if(['ENDIN','ENDOUT','STAYIN','GOOUT'].includes(t)){q.barrier=off(Math.max(hi,lo));q.barrier2=off(Math.min(hi,lo))}
+  const pos={t,q:{b:pred,k:hi},dur,stake,pay:0,ptype,entry:X.tick.p,got:[]};
+  X.pos=pos;X.phase='demo';open=true;let id=null;
+  try{
+    const p=(await derivAsk(ws,q)).proposal;
+    if(X.pos!==pos||!X.running)return;
+    id=(await derivAsk(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
+    const secs=dur*({t:2,s:1,m:60,h:3600,d:86400}[unit]||1);
+    const c=(await derivAsk(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,Math.min(secs,86400)*1000+60000)).proposal_open_contract;
+    if(X.pos!==pos)return;
+    const exit=String(c.exit_spot_display_value??c.exit_spot??c.exit_tick??'');
+    pos.got=Array(dur).fill({p:Number(exit)||pos.entry,d:Number(exit.slice(-1))||0});
+    totStake+=stake;xSettle({id,gain:Number(c.profit)});
+  }catch(e){xStop(id?'Check trade #'+id+' in Deriv: '+e.message:'Stopped: '+e.message)}
+  finally{open=false}
+};
 })();
 </script>
 </body>
