@@ -1290,7 +1290,7 @@ $('mt-buys').onclick=async e=>{
   const btn=e.target.closest('[data-t]');if(!btn||buying||needLogin())return;
   const t=btn.dataset.t,ct=TY[t],P=MT.prm,ws=DW,sym=MT.sym;
   if(limitHit())return alert('Daily loss limit reached. Try again tomorrow.');
-  if(!ct)return alert('Accumulators and Multipliers are not connected to demo orders yet.');
+  if(!ct)return openDemo(t);
   if(!ws||ws.readyState!==1||!ws.url.includes('/demo'))return alert('Your demo account is not connected.');
   if(!MS[sym].live)return alert('Live data for this instrument is not ready yet.');
   const off=v=>(v<0?'-':'+')+Math.abs(v).toFixed(mdec());
@@ -1382,6 +1382,43 @@ xBuy=async function(ptype){
   }catch(e){xStop(id?'Check trade #'+id+' in Deriv: '+e.message:'Stopped: '+e.message)}
   finally{open=false}
 };
+})();
+</script>
+<script>
+(()=>{
+// Accumulators and Multipliers: stay open until sold or closed by Deriv (demo account only)
+const box=document.createElement('div');box.id='demo-open';$('mt-buys').after(box);
+const open=new Map();let seq=900000,busy=false;
+const live=()=>DW&&DW.readyState===1&&DW.url.includes('/demo');
+const draw=()=>{box.innerHTML=[...open].map(([id,p])=>'<p style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>'+MLB[p.t]+' #'+id+' · '+(p.profit>=0?'+':'')+p.profit.toFixed(2)+'</span><button data-sell="'+id+'">Sell</button></p>').join('')};
+function follow(id){const p=open.get(id),ws=DW,req=++seq;p.ws=ws;
+  const on=e=>{let r;try{r=JSON.parse(e.data)}catch(x){return}if(r.req_id!==req)return;
+    if(r.error){ws.removeEventListener('message',on);return}
+    const c=r.proposal_open_contract;if(!c||!open.has(id))return;p.profit=Number(c.profit)||0;
+    if(Number(c.is_sold)===1){ws.removeEventListener('message',on);open.delete(id);mtLog('DEMO '+MLB[p.t]+' #'+id,p.profit>0,p.profit);addDay(p.profit);mtDraw()}
+    draw()};
+  ws.addEventListener('message',on);ws.send(JSON.stringify({proposal_open_contract:1,contract_id:id,subscribe:1,req_id:req}))}
+window.openDemo=async t=>{
+  if(busy)return;const ws=DW,P=MT.prm,amount=Math.round(MT.val*100)/100;
+  if(!live())return alert('Your demo account is not connected.');
+  if(!MS[MT.sym].live)return alert('Live data for this instrument is not ready yet.');
+  if(amount>100)return alert('Stake is above the 100 safety cap.');
+  const q={proposal:1,contract_type:t,underlying_symbol:MT.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount,basis:'stake'};
+  if(t==='ACCU')q.growth_rate=P.g/100;else q.multiplier=+P.mult;
+  const lim={};if(+P.tp>0)lim.take_profit=+P.tp;if(t!=='ACCU'&&+P.sl>0)lim.stop_loss=+P.sl;
+  if(Object.keys(lim).length)q.limit_order=lim;
+  busy=true;
+  try{const p=(await derivAsk(ws,q)).proposal;
+    const id=(await derivAsk(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
+    open.set(id,{t,profit:0});draw();follow(id)}
+  catch(x){alert('Trade not placed: '+x.message+'. If unsure, check your Deriv open positions.')}
+  finally{busy=false}};
+const sell=async id=>{if(!live())return alert('Not connected. Close trade #'+id+' in Deriv.');
+  try{await derivAsk(DW,{sell:id,price:0})}catch(x){alert('Trade #'+id+' not sold: '+x.message+'. Check Deriv.')}};
+box.onclick=e=>{const id=e.target.dataset.sell;if(id)sell(Number(id))};
+$('stopall').addEventListener('click',()=>[...open.keys()].forEach(sell));
+setInterval(()=>{if(live())open.forEach((p,id)=>{if(p.ws!==DW)follow(id)})},3000);
+[...document.querySelectorAll('.tab')].forEach(b=>{if(b.textContent.trim()==='Copy trading')b.style.display='none'});
 })();
 </script>
 </body>
