@@ -185,7 +185,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     </div>
   </div>
   <div class="grid">
-    <div class="card"><h3>Summary (paper trading)</h3>
+    <div class="card"><h3>Summary (demo account)</h3>
       <div class="kpi"><div><span>Balance</span><b id="bal">1000.00</b></div><div><span>Profit / loss</span><b id="pl">0.00</b></div><div><span>Runs</span><b id="runs">0</b></div><div><span>Won / lost</span><b id="wl">0 / 0</b></div></div>
       <button onclick="resetSum()">Reset</button>
     </div>
@@ -326,7 +326,6 @@ function toast(m){alert(m)}
 
 // ticks (simulated)
 let ticks=[];
-function nextDigit(){const d=Math.floor(Math.random()*10);ticks.push(d);if(ticks.length>1000)ticks.shift();return d}
 
 // bot state
 let bot=null,running=false,timer=null,bal=1000,pl=0,runs=0,won=0,lost=0,stake=0,evenSide=true;
@@ -410,7 +409,6 @@ function drawRisk(){
 // live analysis v2
 const MK=[['R_10','Volatility 10',3],['R_25','Volatility 25',3],['R_50','Volatility 50',4],['R_75','Volatility 75',4],['R_100','Volatility 100',2],['1HZ10V','Volatility 10 (1s)',2],['1HZ25V','Volatility 25 (1s)',2],['1HZ50V','Volatility 50 (1s)',2],['1HZ75V','Volatility 75 (1s)',2],['1HZ100V','Volatility 100 (1s)',2]];
 const MS={};
-function mtick(m){const s=MS[m[0]];s.p=Math.abs(s.p+(Math.random()-.5)*4);const str=s.p.toFixed(m[2]);s.t.push({d:+str.slice(-1),p:s.p});if(s.t.length>1000)s.t.shift()}
 MK.forEach(m=>{MS[m[0]]={p:0,t:[]}});
 MK.forEach(m=>$('la-sym').add(new Option(m[1],m[0],false,m[0]==='R_100')));
 for(let i=0;i<10;i++)$('la-bar').add(new Option(i,i,false,i===4));
@@ -444,7 +442,6 @@ setInterval(()=>{if(!$('p-live').classList.contains('hide')){laRender();scan()}t
 // analysis lab
 const FX=[['EURUSD','EUR/USD',5,1.085],['GBPUSD','GBP/USD',5,1.27],['USDJPY','USD/JPY',3,151.2],['XAUUSD','XAU/USD',2,2650],['BTCUSD','BTC/USD',2,68000]];
 const FS={};
-function ftick(f){const s=FS[f[0]];s.p*=1+(Math.random()-.5)*.0006;s.h.push(s.p);if(s.h.length>300)s.h.shift()}
 FX.forEach(f=>{FS[f[0]]={p:0,h:[]}});
 const LAB={mode:'opt',sel:null,n:0};
 const lser=k=>MS[k]?MS[k].t.slice(-300).map(x=>x.p):FS[k].h;
@@ -544,22 +541,28 @@ function connectLive(){
   try{ws=LIVE.ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public')}catch(e){setFeed('No live data, retrying',false);return setTimeout(connectLive,10000)}
   const to=setTimeout(()=>{if(!got){try{ws.close()}catch(e){}}},6000);
   const info=k=>MS[k]?{o:MS[k],dec:(MK.find(m=>m[0]===k)||[0,0,MS[k].dec||2])[2]}:{o:FS[k],dec:FX.find(f=>f[0]===k)[2]};
-  ws.onopen=()=>{Object.keys(SYMKEY).forEach(sym=>{if(MS[SYMKEY[sym]])MS[SYMKEY[sym]].sub=true;ws.send(JSON.stringify({ticks_history:sym,count:MS[SYMKEY[sym]]?1000:300,end:'latest',style:'ticks',subscribe:1}))});mtVerify()};
+  ws.onopen=()=>{Object.keys(SYMKEY).forEach(sym=>{if(MS[SYMKEY[sym]])MS[SYMKEY[sym]].sub=true;ws.send(JSON.stringify({ticks_history:sym,count:MS[SYMKEY[sym]]?1000:300,end:'latest',style:'ticks',subscribe:1}));
+    if(SYMKEY[sym]!==sym&&MS[sym]){MS[sym].sub=true;ws.send(JSON.stringify({ticks_history:sym,count:1000,end:'latest',style:'ticks'}))}});mtVerify()};
   ws.onmessage=ev=>{
     let r;try{r=JSON.parse(ev.data)}catch(e){return}
     if(r.contracts_for&&r.echo_req){AV[r.echo_req.contracts_for]=cfTypes(r.contracts_for.available||[]);const b4=MT.sym;mtFillSyms();if(MT.sym!==b4)mtTypeSetup();else mtDraw();return}
-    if(r.error&&r.echo_req&&r.echo_req.ticks_history){const k0=SYMKEY[r.echo_req.ticks_history];if(MS[k0]&&!MS[k0].live)MS[k0].na=true;return}
-    if(r.history&&r.echo_req){
-      const k=SYMKEY[r.echo_req.ticks_history];if(!k)return;const {o,dec}=info(k),pip=r.pip_size||dec;
-      if(MS[k]){o.t=r.history.prices.map(x=>({d:+Number(x).toFixed(pip).slice(-1),p:+x}))}
-      else{o.h=r.history.prices.map(Number);o.p=o.h[o.h.length-1]}
-      if(MS[k])o.dec=pip;o.live=true;o.na=false;got=true;clearTimeout(to);setFeed('Live Deriv data',true);
-    }
-    if(r.tick){
-      const k=SYMKEY[r.tick.symbol];if(!k)return;const {o,dec}=info(k),pip=r.tick.pip_size||dec;
-      if(MS[k]){o.t.push({d:+Number(r.tick.quote).toFixed(pip).slice(-1),p:+r.tick.quote});if(o.t.length>1000)o.t.shift()}
-      else{o.p=+r.tick.quote;o.h.push(o.p);if(o.h.length>300)o.h.shift()}
-    }
+    const sym=r.tick?r.tick.symbol:r.echo_req&&r.echo_req.ticks_history;if(!sym)return;
+    const keys=[...new Set([SYMKEY[sym],sym])].filter(k=>k&&(MS[k]||FS[k]));
+    if(r.error){keys.forEach(k=>{if(MS[k]&&!MS[k].live)MS[k].na=true});return}
+    keys.forEach(k=>{
+      const {o,dec}=info(k);
+      if(r.history){
+        const pip=r.pip_size||dec;
+        if(MS[k]){o.t=r.history.prices.map(x=>({d:+Number(x).toFixed(pip).slice(-1),p:+x}));o.dec=pip}
+        else{o.h=r.history.prices.map(Number).slice(-300);o.p=o.h[o.h.length-1]}
+        o.live=true;o.na=false;got=true;clearTimeout(to);setFeed('Live Deriv data',true);
+      }
+      if(r.tick){
+        const pip=r.tick.pip_size||dec;
+        if(MS[k]){o.t.push({d:+Number(r.tick.quote).toFixed(pip).slice(-1),p:+r.tick.quote});if(o.t.length>1000)o.t.shift()}
+        else{o.p=+r.tick.quote;o.h.push(o.p);if(o.h.length>300)o.h.shift()}
+      }
+    });
   };
   ws.onclose=()=>{clearTimeout(to);Object.values(MS).forEach(o=>{o.live=false;o.sub=false});FX.forEach(f=>FS[f[0]].live=false);
     setFeed(got?'Live feed lost, retrying':'Live feed unreachable, retrying',false);setTimeout(connectLive,got?5000:10000)};
@@ -665,8 +668,11 @@ function cfTypes(av){const s=new Set();av.forEach(c=>{const t=c.contract_type;
 const wsend=o=>{try{LIVE.ws.send(JSON.stringify(o));return true}catch(e){return false}};
 const iname=k=>(INSTR.find(i=>i.s===k)||{n:(MK.find(m=>m[0]===k)||[0,k])[1]}).n;
 function mtEnsure(sym){
-  if(!MS[sym]){const i=INSTR.find(x=>x.s===sym);MS[sym]={p:0,t:[],live:false,dec:i?i.d:2};SYMKEY[sym]=sym}
-  if(!MS[sym].live&&!MS[sym].sub&&wsend({ticks_history:sym,count:1000,end:'latest',style:'ticks',subscribe:1}))MS[sym].sub=true;
+  if(!MS[sym]){const i=INSTR.find(x=>x.s===sym);MS[sym]={p:0,t:[],live:false,dec:i?i.d:2}}
+  const shared=!!SYMKEY[sym]&&SYMKEY[sym]!==sym;if(!SYMKEY[sym])SYMKEY[sym]=sym;
+  if(MS[sym].live||MS[sym].sub)return;
+  const req={ticks_history:sym,count:1000,end:'latest',style:'ticks'};if(!shared)req.subscribe=1;
+  if(wsend(req))MS[sym].sub=true;
 }
 const AVREQ=new Set();
 function mtVerify(){const s=MT.sym;if(AV[s]||AVREQ.has(s))return;if(wsend({contracts_for:s,currency:'USD',product_type:'basic'}))AVREQ.add(s)}
@@ -743,7 +749,7 @@ function mtDraw(){
   let g='';for(let i=0;i<=4;i++){const v=hi-r*i/4,yy=Y(v);g+=`<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${W+6}" y="${yy+4}" font-size="11" fill="var(--mute)">${v.toFixed(dec)}</text>`}
   const ly=Y(a[a.length-1]);
   $('mt-chart').innerHTML=`<svg viewBox="0 0 780 ${H}">${g}<polygon points="0,${H-10} ${pts} ${W},${H-10}" fill="var(--soft)" opacity=".7"/><polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="1.6"/><line x1="0" x2="${W}" y1="${ly}" y2="${ly}" stroke="var(--ink)" stroke-dasharray="4 4"/><circle cx="${W}" cy="${ly}" r="4" fill="var(--ink)"/><rect x="${W+2}" y="${ly-10}" width="76" height="20" rx="4" fill="var(--ink)"/><text x="${W+8}" y="${ly+4}" font-size="11" fill="var(--bg)">${a[a.length-1].toFixed(dec)}</text></svg>`;
-  const w=T.slice(-120),c=Array(10).fill(0);w.forEach(x=>c[x.d]++);
+  const w=T.slice(-1000),c=Array(10).fill(0);w.forEach(x=>c[x.d]++);
   const pc=c.map(x=>x/w.length*100),mx=Math.max(...pc),mn=Math.min(...pc);
   $('mt-digs').innerHTML=pc.map((v,i)=>{const col=v===mx?'#2aa79b':v===mn?'#e5484d':'var(--mute)',arc=Math.min(138,v/20*138);
     return `<div class="mt-d"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" fill="var(--bg)" stroke="var(--line)" stroke-width="4"/><circle cx="28" cy="28" r="22" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${arc} 200" transform="rotate(-90 28 28)"/><text x="28" y="26" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">${i}</text><text x="28" y="40" text-anchor="middle" font-size="9" fill="var(--mute)">${v.toFixed(1)}%</text></svg><i>${i===last.d?'▲':''}</i></div>`}).join('');
@@ -881,7 +887,7 @@ function xe(b){
     case 'text_join':{const m=xK(b,'mutation')[0],n=m?+m.getAttribute('items')||2:2;let s='';for(let i=0;i<n;i++)s+=String(V('ADD'+i));return s}
     case 'tick':return X.tick?X.tick.p:0;
     case 'last_digit':return X.tick?X.tick.d:0;
-    case 'balance':return F('BALANCE_TYPE')==='STR'?bal.toFixed(2)+' USD':bal;
+    case 'balance':{const v=parseFloat($('d-bal').textContent)||0;return F('BALANCE_TYPE')==='STR'?v.toFixed(2)+' USD':v}
     case 'total_profit':return pl;
     case 'total_runs':return runs;
     case 'contract_check_result':return !!X.last&&F('CHECK_RESULT')===(X.last.win?'win':'loss');
@@ -1649,8 +1655,8 @@ hide.onclick=()=>panel(true);show.onclick=()=>panel(false);panel(!!ui.noSide);
 // remember ticks, market, trade type, digit and tab
 const applyDur=()=>{const r=$('mt-params').querySelector('input[type=range]');if(!r||!ui.dur)return;
   MT.dur=Math.min(+r.max,Math.max(+r.min,ui.dur));mtParams();mtDraw()};
-const pick=(id,v)=>{const e=$(id);if(v&&[...e.options].some(o=>o.value===v)){e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))}};
-pick('mt-sym',ui.sym);pick('mt-type',ui.type);if(ui.digit!==undefined)MT.prm.b=ui.digit;applyDur();
+const pick=(id,v)=>{const e=$(id);if(v&&[...e.options].some(o=>o.value===v)){e.value=v;['input','change'].forEach(n=>e.dispatchEvent(new Event(n,{bubbles:true})))}};
+const saved={sym:ui.sym,type:ui.type};pick('mt-type',saved.type);pick('mt-sym',saved.sym);if(ui.digit!==undefined)MT.prm.b=ui.digit;applyDur();
 const tabs=()=>[...document.querySelectorAll('.tab')];
 const t=tabs().find(b=>b.textContent.trim()===ui.tab);if(t&&t.style.display!=='none')t.click();
 document.addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)save('tab',b.textContent.trim())},true);
@@ -1680,5 +1686,13 @@ new MutationObserver(quiet).observe(f,{childList:true,characterData:true,subtree
 })();
 </script>
 <style>@media (max-width:700px){body:not(.in) .top{flex-wrap:wrap}}</style>
+<script>
+(()=>{
+// the Summary balance is the Deriv demo balance; a dash until Deriv has sent it
+const show=()=>{const v=parseFloat($('d-bal').textContent),t=isNaN(v)?'-':v.toFixed(2);if($('bal').textContent!==t)$('bal').textContent=t};
+new MutationObserver(show).observe($('d-bal'),{childList:true});
+new MutationObserver(show).observe($('bal'),{childList:true});show();
+})();
+</script>
 </body>
 </html>
