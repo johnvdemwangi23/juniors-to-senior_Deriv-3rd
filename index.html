@@ -310,7 +310,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="act"><button onclick="$('qs').close()">Cancel</button><button class="primary" id="q-load">Load strategy</button></div>
 </dialog>
 
-<dialog id="gate"><h3 style="margin-top:0">Log in to trade</h3><p>You need to log in with Deriv before you can run a bot or place a trade. Quick bots place orders on your Deriv demo account. XML bots and Manual trader are paper trades.</p>
+<dialog id="gate"><h3 style="margin-top:0">Log in to trade</h3><p>You need to log in with Deriv before you can run a bot or place a trade. Quick bots place orders on your Deriv demo account. XML bots are paper trades.</p>
 <div class="act"><button id="gate-x">Cancel</button><button class="primary" id="gate-login">Log in with Deriv</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -1243,6 +1243,7 @@ const ask=(ws,msg,done,ms=15000)=>new Promise((ok,no)=>{const id=++seq;
   const cl=()=>end(no,Error('Demo connection closed'));
   const t=setTimeout(()=>end(no,Error('Deriv did not answer in time')),ms);
   ws.addEventListener('message',on);ws.addEventListener('close',cl);ws.send(JSON.stringify(Object.assign({req_id:id},msg)))});
+window.derivAsk=ask;
 $('run').addEventListener('click',()=>{sess++});
 step=async function(){
   if(!tok())return stopRun('Stopped: your Deriv session expired, please log in again');
@@ -1276,6 +1277,40 @@ step=async function(){
     stopRun(why);entry(esc(why),'','');
   }finally{busy=false}
 };
+})();
+</script>
+<script>
+(()=>{
+// Manual trader: fixed-duration contracts go to the Deriv demo account
+const TY={MATCH:'DIGITMATCH',DIFF:'DIGITDIFF',EVEN:'DIGITEVEN',ODD:'DIGITODD',OVER:'DIGITOVER',UNDER:'DIGITUNDER',RISE:'CALL',FALL:'PUT',HIGHER:'CALL',LOWER:'PUT',TOUCH:'ONETOUCH',NOTOUCH:'NOTOUCH',ENDIN:'EXPIRYRANGE',ENDOUT:'EXPIRYMISS',STAYIN:'RANGE',GOOUT:'UPORDOWN',ASIANU:'ASIANU',ASIAND:'ASIAND',HIGHTICK:'TICKHIGH',LOWTICK:'TICKLOW',ONLYUP:'RUNHIGH',ONLYDOWN:'RUNLOW'};
+let buying=false;
+const done=()=>mtDraw();
+$('mt-buys').onclick=async e=>{
+  const btn=e.target.closest('[data-t]');if(!btn||buying||needLogin())return;
+  const t=btn.dataset.t,ct=TY[t],P=MT.prm,ws=DW,sym=MT.sym;
+  if(!ct)return alert('Accumulators and Multipliers are not connected to demo orders yet.');
+  if(!ws||ws.readyState!==1||!ws.url.includes('/demo'))return alert('Your demo account is not connected.');
+  if(!MS[sym].live)return alert('Live data for this instrument is not ready yet.');
+  const off=v=>(v<0?'-':'+')+Math.abs(v).toFixed(mdec());
+  const q={proposal:1,contract_type:ct,underlying_symbol:sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount:Math.round(MT.val*100)/100,basis:MT.mode,duration:MT.dur,duration_unit:'t'};
+  if(/^DIGIT(MATCH|DIFF|OVER|UNDER)$/.test(ct))q.barrier=String(P.b);
+  if(['HIGHER','LOWER','TOUCH','NOTOUCH'].includes(t))q.barrier=off(+P.k);
+  if(['ENDIN','ENDOUT','STAYIN','GOOUT'].includes(t)){q.barrier=off(+P.hi);q.barrier2=off(+P.lo)}
+  if(ct==='TICKHIGH'||ct==='TICKLOW')q.selected_tick=+P.sel;
+  buying=true;let id=null;
+  try{
+    const p=(await derivAsk(ws,q)).proposal;
+    if(!(Number(p.ask_price)<=100))throw Error('stake is above the 100 safety cap');
+    id=(await derivAsk(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
+    buying=false;
+    const c=(await derivAsk(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,60000)).proposal_open_contract;
+    const g=Number(c.profit);mtLog('DEMO '+MLB[t]+' #'+id,g>0,g);done();
+  }catch(x){alert(id?'Check trade #'+id+' in Deriv: '+x.message:'Trade not placed: '+x.message)}
+  finally{if(!id)buying=false}
+};
+// Manual trader shows the real demo balance
+const sync=()=>{const v=parseFloat($('d-bal').textContent);if(!isNaN(v)&&v!==MT.bal){MT.bal=v;mtDraw()}};
+new MutationObserver(sync).observe($('d-bal'),{childList:true});sync();
 })();
 </script>
 </body>
