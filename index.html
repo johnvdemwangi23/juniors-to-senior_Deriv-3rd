@@ -752,7 +752,7 @@ function mtDraw(){
   document.querySelectorAll('#mt-params [data-g]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.g===MT.prm.g));
   const ty=MTYPES.find(x=>x[0]===MT.type);let bh='';
   if(MT.type==='ACC'){const hw=mtSigma()*ZG[MT.prm.g];bh=`<div class="mt-q">Barrier range ±${hw.toFixed(dec+1)} around each tick · Growth ${MT.prm.g}% per tick · Max payout 6000 USD. Stake is lost if a tick moves outside the range.</div><button class="mtb a" data-t="ACCU"><span>Buy</span><span>${MT.prm.g}%</span></button>`}
-  else if(MT.type==='MU')bh=`<div class="mt-q">Gain or loss = stake × ${MT.prm.mult} × price change. You are stopped out if the loss reaches your stake. Commission is not modelled.</div><button class="mtb a" data-t="MULTUP"><span>Up</span><span>x${MT.prm.mult}</span></button><button class="mtb b" data-t="MULTDOWN"><span>Down</span><span>x${MT.prm.mult}</span></button>`;
+  else if(MT.type==='MU')bh=`<div class="mt-q">Multiplier x${MT.prm.mult}. Deriv calculates profit, loss and fees on your open trade.</div><button class="mtb a" data-t="MULTUP"><span>Up</span><span>x${MT.prm.mult}</span></button><button class="mtb b" data-t="MULTDOWN"><span>Down</span><span>x${MT.prm.mult}</span></button>`;
   else bh=[ty[2][0],ty[2][1]].map((t,i)=>{const q=mtQuote(t);return q?`<div class="mt-q">Payout ${q.pay.toFixed(2)} USD · Stake ${q.stake.toFixed(2)}</div><button class="mtb ${i?'b':'a'}" data-t="${t}"><span>${MLB[t]}</span><span>${((q.pay/q.stake-1)*100).toFixed(2)}%</span></button>`:`<button class="mtb ${i?'b':'a'}" disabled><span>${MLB[t]}</span><span>n/a</span></button>`}).join('');
   $('mt-buys').innerHTML=(tok()?'':'<div class="mt-q" style="color:var(--stop)">Log in with Deriv to place trades.</div>')+bh;
   let o='';
@@ -1112,7 +1112,7 @@ function run(){
   best=rows[0]||null;$('scan-load').hidden=!best;
   if(!best){$('scan-out').innerHTML='<p>No live data yet. Wait for the live feed, then scan again.</p>';return}
   const nm=r=>(r.type==='OVER'?'Over ':'Under ')+r.bar;
-  $('scan-out').innerHTML='<p><b>Highest recent: '+best.m+', '+nm(best)+'</b><br>Happened '+best.hit.toFixed(1)+'% of '+best.N+' ticks. Chance: '+best.exp+'%. Needed to break even (estimated payout): '+best.need.toFixed(1)+'%.<br>Last 10 digits: '+best.last+'</p>'
+  $('scan-out').innerHTML='<p><b>Highest recent: '+best.m+', '+nm(best)+'</b><br>Happened '+best.hit.toFixed(1)+'% of '+best.N+' ticks. Chance: '+best.exp+'%. <br>Last 10 digits: '+best.last+'</p>'
     +'<table><tr><th>Market</th><th>Contract</th><th>Recent</th><th>Chance</th></tr>'+rows.slice(0,5).map(r=>'<tr><td>'+r.m+'</td><td>'+nm(r)+'</td><td>'+r.hit.toFixed(1)+'%</td><td>'+r.exp+'%</td></tr>').join('')+'</table>';
 }
 $('scan-fab').onclick=()=>{$('scan-dlg').showModal();run()};
@@ -1525,6 +1525,61 @@ digs.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
 digs.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>10)return;down=null;
   const el=document.elementFromPoint(e.clientX,e.clientY),d=el&&el.closest('.mt-d');
   if(!d||(MT.type!=='OU'&&MT.type!=='MD'))return;MT.prm.b=[...digs.children].indexOf(d);mtDraw()});
+})();
+</script>
+<style>
+@media (max-width:700px){
+.mt-head{display:grid!important;grid-template-columns:1fr 1fr;gap:6px;padding-right:56px}
+.mt-head select{width:100%;min-width:0;font-size:14px}.mt-head>div{grid-column:1/-1}
+.mt-head #mt-type{margin:0!important}
+.mt-box{margin:0!important;border-bottom:0;border-radius:12px 12px 0 0;padding-bottom:6px}
+#p-mt #mt-params{margin-top:-8px!important;border-top:0;border-radius:0 0 12px 12px;display:flex;flex-direction:column}
+#mt-params .dg{order:-1;margin:0 0 8px}#mt-params b:has(+.dg){display:none}
+}
+</style>
+<script>
+(()=>{
+const type=$('mt-type'),card=type.closest('.card'),label=card.querySelector('label'),mq=matchMedia('(max-width:700px)');
+const place=()=>{if(mq.matches){$('mt-sym').after(type);card.style.display='none'}else{label.after(type);card.style.display=''}};
+type.setAttribute('aria-label','Trade type');mq.addEventListener('change',place);place();
+})();
+</script>
+<style>
+#toasts div{pointer-events:auto;touch-action:pan-y;cursor:grab;user-select:none}
+#b-bal{display:none}
+</style>
+<script>
+(()=>{
+// swipe an alert left or right to dismiss it
+const box=$('toasts');let el=null,x0=0,dx=0;
+box.addEventListener('pointerdown',e=>{el=e.target.closest('#toasts>div');if(!el)return;x0=e.clientX;dx=0;el.setPointerCapture(e.pointerId)});
+box.addEventListener('pointermove',e=>{if(!el)return;dx=e.clientX-x0;el.style.transform=`translateX(${dx}px)`;el.style.opacity=Math.max(.2,1-Math.abs(dx)/250)});
+const up=()=>{if(!el)return;const d=el;el=null;if(Math.abs(dx)>70){d.style.transition='transform .2s,opacity .2s';d.style.transform=`translateX(${dx>0?120:-120}%)`;d.style.opacity=0;setTimeout(()=>d.remove(),200)}else{d.style.transform='';d.style.opacity=''}};
+box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);
+// payouts on the buy buttons come from Deriv, never from the site's own formula
+const TY={MATCH:'DIGITMATCH',DIFF:'DIGITDIFF',EVEN:'DIGITEVEN',ODD:'DIGITODD',OVER:'DIGITOVER',UNDER:'DIGITUNDER',RISE:'CALL',FALL:'PUT',HIGHER:'CALL',LOWER:'PUT',TOUCH:'ONETOUCH',NOTOUCH:'NOTOUCH',ENDIN:'EXPIRYRANGE',ENDOUT:'EXPIRYMISS',STAYIN:'RANGE',GOOUT:'UPORDOWN',ASIANU:'ASIANU',ASIAND:'ASIAND',HIGHTICK:'TICKHIGH',LOWTICK:'TICKLOW',ONLYUP:'RUNHIGH',ONLYDOWN:'RUNLOW'};
+const cache=new Map();let asking=false;
+const request=t=>{const ct=TY[t],P=MT.prm,off=v=>(v<0?'-':'+')+Math.abs(v).toFixed(mdec());
+  const q={proposal:1,contract_type:ct,underlying_symbol:MT.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount:Math.round(MT.val*100)/100,basis:MT.mode,duration:MT.dur,duration_unit:'t'};
+  if(/^DIGIT(MATCH|DIFF|OVER|UNDER)$/.test(ct))q.barrier=String(P.b);
+  if(['HIGHER','LOWER','TOUCH','NOTOUCH'].includes(t))q.barrier=off(+P.k);
+  if(['ENDIN','ENDOUT','STAYIN','GOOUT'].includes(t)){q.barrier=off(+P.hi);q.barrier2=off(+P.lo)}
+  if(ct==='TICKHIGH'||ct==='TICKLOW')q.selected_tick=+P.sel;return q};
+const buttons=()=>[...$('mt-buys').querySelectorAll('[data-t]')].filter(b=>TY[b.dataset.t]);
+function show(){buttons().forEach(b=>{const c=cache.get(JSON.stringify(request(b.dataset.t))),q=b.previousElementSibling,pct=b.lastElementChild;
+  const ok=c&&c.pay&&Date.now()-c.at<20000;
+  if(q&&q.classList.contains('mt-q'))q.textContent=ok?`Payout ${c.pay.toFixed(2)} USD · Stake ${c.cost.toFixed(2)}`:c&&c.err?'Deriv: '+c.err:tok()?'Getting Deriv payout…':'Log in to see payout';
+  if(pct)pct.textContent=ok?((c.pay/c.cost-1)*100).toFixed(2)+'%':'—'})}
+async function refresh(){
+  if(asking||$('p-mt').classList.contains('hide')||!tok()||!DW||DW.readyState!==1||!MS[MT.sym].live)return;
+  asking=true;
+  for(const b of buttons()){const q=request(b.dataset.t),k=JSON.stringify(q),c=cache.get(k);if(c&&Date.now()-c.at<5000)continue;
+    try{const p=(await derivAsk(DW,q,null,8000)).proposal;cache.set(k,{at:Date.now(),pay:Number(p.payout),cost:Number(p.ask_price)})}
+    catch(e){cache.set(k,{at:Date.now(),err:e.message})}}
+  asking=false;show();
+}
+const base=mtDraw;mtDraw=function(){base.apply(this,arguments);show()};
+setInterval(refresh,700);
 })();
 </script>
 </body>
