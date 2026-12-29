@@ -274,7 +274,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
  <div class="card" id="mt-stakecard"><div class="seg" id="mt-seg"><button id="mt-ms" aria-pressed="true">Stake</button><button id="mt-mp" aria-pressed="false">Payout</button></div>
   <div class="stk"><button id="mt-minus" aria-label="Decrease">−</button><input id="mt-val" type="number" min="1" value="10" aria-label="Amount"><button id="mt-plus" aria-label="Increase">+</button></div></div>
  <div class="card" id="mt-buys"></div>
- <div class="card" style="display:flex;justify-content:space-between"><span>Demo balance (paper)</span><b id="mt-bal">10000.00</b></div>
+ <div class="card" style="display:flex;justify-content:space-between"><span>Demo balance</span><b id="mt-bal">10000.00</b></div>
 </div></div></section>
 <section id="p-dt" class="hide"><div class="grid"><div class="card"><h3>DTrader (demo account)</h3>
 <div class="f"><label>Market<select id="dt-sym"></select></label><label>Contract<select id="dt-type"><option value="EVEN">Even</option><option value="ODD">Odd</option><option value="OVER">Over</option><option value="UNDER">Under</option><option value="MATCH">Matches</option><option value="DIFF">Differs</option></select></label>
@@ -1419,6 +1419,81 @@ box.onclick=e=>{const id=e.target.dataset.sell;if(id)sell(Number(id))};
 $('stopall').addEventListener('click',()=>[...open.keys()].forEach(sell));
 setInterval(()=>{if(live())open.forEach((p,id)=>{if(p.ws!==DW)follow(id)})},3000);
 [...document.querySelectorAll('.tab')].forEach(b=>{if(b.textContent.trim()==='Copy trading')b.style.display='none'});
+})();
+</script>
+<script>
+(()=>{
+// Accumulator chart: price line, Deriv's barrier band and stats
+let info=null,key='',req=800000,sub=null,ws=null,on=null;
+const stop=()=>{if(ws&&on){ws.removeEventListener('message',on);if(sub&&ws.readyState===1)ws.send(JSON.stringify({forget:sub}))}ws=on=sub=info=null;key=''};
+function watch(){
+  if(MT.type!=='ACC'||!tok()||!DW||DW.readyState!==1||!MS[MT.sym].live){if(key)stop();return}
+  const k=MT.sym+'|'+MT.prm.g+'|'+MT.val;if(k===key&&ws===DW)return;
+  stop();key=k;ws=DW;const id=++req;
+  on=e=>{let r;try{r=JSON.parse(e.data)}catch(x){return}if(r.req_id!==id)return;
+    if(r.error){info={err:r.error.message};return mtDraw()}
+    if(r.subscription)sub=r.subscription.id;
+    const d=r.proposal&&r.proposal.contract_details;if(d){info={dist:Number(d.barrier_spot_distance),stats:d.ticks_stayed_in||[]};mtDraw()}};
+  ws.addEventListener('message',on);
+  ws.send(JSON.stringify({proposal:1,subscribe:1,req_id:id,contract_type:'ACCU',underlying_symbol:MT.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount:Math.min(100,MT.val),basis:'stake',growth_rate:MT.prm.g/100}));
+}
+function chart(){
+  const t=MS[MT.sym].t.slice(-45);if(t.length<2)return;
+  const dec=mdec(),dist=info&&info.dist>0?info.dist:0,last=t[t.length-1].p,ps=t.map(x=>x.p);
+  let hi=Math.max(...ps,last+dist),lo=Math.min(...ps,last-dist);const pad=(hi-lo)*.12||1;hi+=pad;lo-=pad;
+  const y=v=>(hi-v)/(hi-lo)*330+10,x=i=>i/(t.length-1)*540,line=t.map((p,i)=>x(i).toFixed(1)+','+y(p.p).toFixed(1)).join(' ');
+  let g='';for(let i=1;i<5;i++){const v=hi-(hi-lo)*i/5;g+=`<line x1="0" x2="720" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="716" y="${y(v)-3}" font-size="11" text-anchor="end" fill="var(--mute)">${v.toFixed(dec)}</text>`}
+  g+=`<polygon points="0,350 ${line} 540,350" fill="var(--mute)" opacity=".12"/><polyline points="${line}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  if(dist){const a=y(last+dist),b=y(last-dist);g+=`<rect x="540" y="${a}" width="180" height="${b-a}" fill="#2f8cff" opacity=".16"/>`
+    +[[a,'+',-6],[b,'-',15]].map(([v,sg,o])=>`<line x1="540" x2="720" y1="${v}" y2="${v}" stroke="#2f8cff" stroke-width="1.5"/><text x="552" y="${v+o}" font-size="13" fill="#2f8cff">${sg}${dist.toFixed(dec+1)}</text>`).join('')}
+  g+=`<line x1="540" x2="640" y1="${y(last)}" y2="${y(last)}" stroke="var(--mute)"/><circle cx="540" cy="${y(last)}" r="4" fill="var(--ink)"/><rect x="640" y="${y(last)-12}" width="80" height="24" rx="4" fill="var(--ink)"/><text x="680" y="${y(last)+4}" font-size="13" font-weight="700" text-anchor="middle" fill="var(--bg)">${last.toFixed(dec)}</text>`;
+  const st=info&&info.stats?info.stats.slice(-10).reverse():[];
+  $('mt-chart').innerHTML=`<svg viewBox="0 0 720 350" style="width:100%;display:block">${g}</svg><div style="display:flex;gap:14px;overflow-x:auto;padding:8px 12px;border:1px solid var(--line);border-radius:8px"><span>Stats</span>${st.length?st.map((n,i)=>i?`<span>${Number(n)}</span>`:`<b>${Number(n)}</b>`).join(''):'<span>'+(tok()?'waiting for Deriv…':'log in to see')+'</span>'}</div>`;
+  const q=$('mt-buys').querySelector('.mt-q');
+  if(q)q.textContent=info&&info.err?'Deriv: '+info.err:(dist?`Barrier range ±${dist.toFixed(dec+1)} around each tick · `:'Barrier range: waiting for Deriv · ')+`Growth ${MT.prm.g}% per tick. Stake is lost if a tick moves outside the range.`;
+}
+const base=mtDraw;
+mtDraw=function(){base.apply(this,arguments);$('mt-digs').style.display=MT.type==='ACC'?'none':'';if(MT.type==='ACC')chart()};
+setInterval(watch,700);
+})();
+</script>
+<style>
+@media (max-width:700px){
+.top{flex-wrap:nowrap;gap:8px;padding:6px 10px}.top .hub{display:none}.top>*{white-space:nowrap;font-size:13px}
+#feed{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;padding:4px 8px}
+#pill{margin-left:auto;padding:2px 12px}#pill small{font-size:11px}
+.tab{padding:7px 12px;font-size:14px}.tabs{padding:4px 0}
+.mt-on .bar2 .runbox,.mt-on .discl{display:none}
+.mt-on #scan-fab{top:112px;bottom:auto}
+.mt{display:flex;flex-direction:column;gap:8px}.mt>div{display:contents}
+.mt-box{order:1}.mt-r>*{order:2;margin:0!important}.mt>div>.card:not(.mt-r>.card){order:3}
+.mt-head{padding-right:56px;flex-wrap:wrap}.mt-head select{max-width:100%}
+#mt-av,.mt-r>.card:last-child{display:none}
+.mt-digit #mt-chart{display:none}
+.mt-digs{display:grid!important;grid-template-columns:repeat(5,1fr);gap:10px 4px;justify-items:center;margin-top:8px}
+.mt-r .card{padding:8px 10px}
+#mt-params .dg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#mt-buys{display:grid;gap:0 8px}
+#mt-buys:has(.mt-q~.mt-q){grid-template-rows:auto auto;grid-auto-flow:column;grid-auto-columns:1fr}
+#mt-buys .mt-q{font-size:12px;align-self:end}
+#mt-buys .mtb{margin-top:6px;padding:12px;font-weight:700}
+#foot{gap:6px;font-size:12px}#limit{width:52px}
+#feed{font-size:0!important;flex:0 0 auto}#feed::before{font-size:13px}
+#p-mt .mt{align-items:stretch;min-width:0}#p-mt .mt-r>*,#p-mt .mt-box,#p-mt .mt>div>.card{width:100%;min-width:0;box-sizing:border-box}
+#mt-av{display:none!important}.mt-on .ann,.mt-on #announce{display:none}
+.mt-head{display:flex;gap:4px;flex-wrap:wrap}.mt-head select{flex:1 0 100%;min-width:0}#mt-val{min-width:0;width:0;flex:1}
+.mt-box #mt-digs{display:none!important}.mt-digit #mt-digs{display:grid!important}
+#mt-params input[type=range]{margin:2px 0!important}#mt-params b{font-size:13px}
+#p-mt #mt-buys{position:sticky;bottom:40px;z-index:12;background:var(--bg);box-shadow:0 -4px 14px rgba(0,0,0,.18)}
+}
+</style>
+<script>
+(()=>{
+const hub=[...document.querySelector('.top').children].find(e=>/Trader.s Hub/.test(e.textContent));if(hub)hub.classList.add('hub');
+const sec=$('p-mt'),flag=()=>{document.body.classList.toggle('mt-on',!sec.classList.contains('hide'));
+  sec.classList.toggle('mt-digit',!!$('mt-digs').children.length&&!!$('mt-params').querySelector('[data-d]')||/EVEN|ODD/.test($('mt-buys').innerHTML))};
+new MutationObserver(flag).observe(sec,{attributes:true,attributeFilter:['class']});
+new MutationObserver(flag).observe($('mt-buys'),{childList:true});flag();
 })();
 </script>
 </body>
