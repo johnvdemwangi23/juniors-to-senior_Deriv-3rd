@@ -602,7 +602,7 @@ async function loadAccounts(){
   try{
     const j=await dapi('/trading/v1/options/accounts'),l=j.data||j.accounts||j,arr=Array.isArray(l)?l:[];
     $('d-sel').innerHTML='';
-    arr.filter(a=>(a.account_type||a.type)==='demo').forEach(a=>{const id=a.account_id||a.id||a.loginid;$('d-sel').add(new Option(id+' '+(a.account_type||a.type||''),id))});
+    window.ACCTS=arr;arr.filter(a=>(a.account_type||a.type)==='demo').forEach(a=>{const id=a.account_id||a.id||a.loginid;$('d-sel').add(new Option(id+' '+(a.account_type||a.type||''),id))});
     if($('d-sel').value)await connectAcct();else dlog('No demo account found. Create one in Deriv, then log in again.');
   }catch(e){dlog('Accounts failed: '+e.message)}
 }
@@ -1311,6 +1311,35 @@ $('mt-buys').onclick=async e=>{
 // Manual trader shows the real demo balance
 const sync=()=>{const v=parseFloat($('d-bal').textContent);if(!isNaN(v)&&v!==MT.bal){MT.bal=v;mtDraw()}};
 new MutationObserver(sync).observe($('d-bal'),{childList:true});sync();
+})();
+</script>
+<style>
+#acct{width:250px!important;padding:8px!important;border-radius:12px}
+#acct>:not(#am){display:none!important}
+#am div{padding:10px 14px;border-radius:8px;line-height:1.5}
+#am small{display:block;font-size:14px}#am .real small{color:#2a9d90}#am .demo small{color:#c77700}
+#am .demo{background:color-mix(in srgb,var(--mute) 18%,transparent)}
+#am button{display:block;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:10px;margin-top:6px}
+#pill small{color:#c77700}
+</style>
+<script>
+(()=>{
+const am=document.createElement('div');am.id='am';$('acct').append(am);
+let seen='';
+const draw=()=>{
+  const bal=$('d-bal').textContent,list=window.ACCTS||[];
+  const real=list.find(a=>(a.account_type||a.type)==='real');
+  const money=a=>a&&a.balance!=null?Number(a.balance).toFixed(2)+' '+(a.currency||'USD'):'-';
+  const demo=bal!=='-'?bal:money(list.find(a=>(a.account_type||a.type)==='demo'));
+  const html=(real?'<div class="real"><small>Real account</small><b>'+money(real)+'</b></div>':'')
+    +'<div class="demo"><small>Demo account</small><b>'+(demo==='-'?'Not loaded':demo)+'</b></div>'
+    +(demo==='-'?'<button data-a="retry">Try again</button>':'')+'<button data-a="out">Log out</button>';
+  if(html!==seen)am.innerHTML=seen=html;
+};
+am.onclick=e=>{const a=e.target.dataset.a;if(a==='out')dLogout();if(a==='retry')loadAccounts()};
+setInterval(draw,1000);draw();
+// if the balance did not load after login, try again by itself
+let tries=0;setInterval(()=>{if(tok()&&$('d-bal').textContent==='-'&&tries<3){tries++;loadAccounts()}},8000);
 })();
 </script>
 </body>
