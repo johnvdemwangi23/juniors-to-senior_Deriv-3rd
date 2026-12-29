@@ -1222,6 +1222,7 @@ $('limit').value=limit;
 const hit=()=>{if(day.d!==today())day={d:today(),net:0};return day.net<=-limit};
 const stopAll=why=>{if(running)stopRun(why);if(X.running)xStop(why)};
 const show=()=>{$('used').textContent=hit()?'Limit reached':'Lost '+Math.max(0,-day.net).toFixed(2)};
+window.limitHit=hit;window.addDay=g=>{hit();day.net+=g;save('jh_day',day);if(hit())stopAll('Stopped: daily loss limit reached');show()};
 $('stopall').onclick=()=>stopAll('Stopped: you pressed Stop all');
 $('limit').onchange=()=>{const v=+$('limit').value;if(v>0){limit=v;save('jh_limit',v)}else $('limit').value=limit;if(hit())stopAll('Stopped: daily loss limit reached');show()};
 const base=sum;
@@ -1288,6 +1289,7 @@ const done=()=>mtDraw();
 $('mt-buys').onclick=async e=>{
   const btn=e.target.closest('[data-t]');if(!btn||buying||needLogin())return;
   const t=btn.dataset.t,ct=TY[t],P=MT.prm,ws=DW,sym=MT.sym;
+  if(limitHit())return alert('Daily loss limit reached. Try again tomorrow.');
   if(!ct)return alert('Accumulators and Multipliers are not connected to demo orders yet.');
   if(!ws||ws.readyState!==1||!ws.url.includes('/demo'))return alert('Your demo account is not connected.');
   if(!MS[sym].live)return alert('Live data for this instrument is not ready yet.');
@@ -1304,7 +1306,7 @@ $('mt-buys').onclick=async e=>{
     id=(await derivAsk(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
     buying=false;
     const c=(await derivAsk(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,60000)).proposal_open_contract;
-    const g=Number(c.profit);mtLog('DEMO '+MLB[t]+' #'+id,g>0,g);done();
+    const g=Number(c.profit);mtLog('DEMO '+MLB[t]+' #'+id,g>0,g);addDay(g);done();
   }catch(x){alert(id?'Check trade #'+id+' in Deriv: '+x.message:'Trade not placed: '+x.message)}
   finally{if(!id)buying=false}
 };
@@ -1321,6 +1323,9 @@ new MutationObserver(sync).observe($('d-bal'),{childList:true});sync();
 #am .demo{background:color-mix(in srgb,var(--mute) 18%,transparent)}
 #am button{display:block;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:10px;margin-top:6px}
 #pill small{color:#c77700}
+#am button{cursor:pointer;border-radius:0 0 8px 8px;transition:background .15s,color .15s}
+#am button:hover,#am button:focus-visible{background:#c62828;color:#fff}
+#pill{cursor:pointer}#pill:hover{background:color-mix(in srgb,var(--brand) 12%,transparent)}
 </style>
 <script>
 (()=>{
