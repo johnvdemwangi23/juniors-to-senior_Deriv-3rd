@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Juniors Hub</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
+<script>try{const t=localStorage.getItem('jh_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 :root{--bg:#fff;--panel:#f4f6f8;--ink:#14202b;--mute:#667381;--line:#dde2e7;--brand:#0f5c6e;--run:#12924a;--stop:#d92d3a;--acc:#e5484d;--soft:#e6f0f2;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -1356,10 +1357,10 @@ const draw=()=>{
   const row=k=>{const a=list.find(x=>(x.account_type||x.type)===k),on=MODE===k;if(k==='real'&&!a)return'';
     const v=on?(bal==='-'?'Loading…':bal):money(a),name=k==='real'?'Real account':'Demo account';
     return `<div class="${k}${on?' on':''}" role="button" tabindex="0" data-m="${k}"><small>${name}</small><b>${v}</b></div>`};
-  const html=row('real')+row('demo')+(bal==='-'?'<button data-a="retry">Try again</button>':'')+'<button data-a="out">Log out</button>';
+  const html=row('real')+row('demo')+(bal==='-'?'<button data-a="retry">Try again</button>':'')+settingsHtml()+'<button data-a="out">Log out</button>';
   if(html!==seen)am.innerHTML=seen=html;
 };
-am.onclick=e=>{const m=e.target.closest('[data-m]');if(m&&m.dataset.m!==MODE)return askMode(m.dataset.m);const a=e.target.dataset.a;if(a==='out')dLogout();if(a==='retry')loadAccounts()};
+am.onclick=e=>{const m=e.target.closest('[data-m]');if(m&&m.dataset.m!==MODE)return askMode(m.dataset.m);const a=e.target.dataset.a;if(a==='set'||e.target.dataset.theme){e.stopPropagation();themeClick(e.target);return draw()}if(a==='out')dLogout();if(a==='retry')loadAccounts()};
 setInterval(draw,1000);draw();
 // if the balance did not load after login, try again by itself
 let tries=0;setInterval(()=>{if(tok()&&$('d-bal').textContent==='-'&&tries<3){tries++;loadAccounts()}},8000);
@@ -1967,12 +1968,9 @@ setInterval(()=>{load(MT.sym);load(X.sym);if(bot){const m=MK.find(x=>x[1]===bot.
 </script>
 <style>
 #am [data-m]{cursor:pointer}#am .demo,#am .real{background:none}#am .on{background:color-mix(in srgb,var(--mute) 18%,transparent)!important}
-#realbar{display:none;position:sticky;top:0;z-index:50;background:#c62828;color:#fff;text-align:center;padding:6px 10px;font-weight:700}
-#realbar button{margin-left:10px;padding:2px 10px;background:#fff;color:#c62828;border:0;border-radius:6px}
-body.real #realbar{display:block}body.real #pill{border:2px solid #c62828}
+body.real #pill{border:2px solid #c62828}
 #realask{width:min(92vw,400px);background:var(--bg);color:var(--ink);border:2px solid #c62828;border-radius:14px;padding:20px}
 </style>
-<div id="realbar" role="alert">REAL MONEY: trades use your real balance <button id="to-demo">Back to demo</button></div>
 <dialog id="realask" aria-labelledby="realask-t"><h3 id="realask-t" style="margin-top:0">Switch to your real account?</h3>
 <p>Trades and bots will use real money. You can lose all you stake, and past results do not predict the next one.</p>
 <p>Real mode starts with a max stake of 10 and a daily loss limit of 10. Check both in the bottom bar.</p>
@@ -1980,7 +1978,6 @@ body.real #realbar{display:block}body.real #pill{border:2px solid #c62828}
 <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button id="realno">Stay on demo</button><button id="realyes" class="primary" disabled>Use real account</button></div></dialog>
 <script>
 (()=>{
-document.body.prepend($('realbar'));
 function setMode(m){
   if(window.inFlight>0||$('demo-open').children.length)return alert('Wait for open trades to finish, or sell them, before switching accounts.');
   if(running)stopRun('Stopped: account switched');if(X.running)xStop('Stopped: account switched');
@@ -1994,12 +1991,34 @@ window.askMode=m=>{if(m==='demo')return setMode('demo');$('realok').checked=fals
 $('realok').onchange=()=>{$('realyes').disabled=!$('realok').checked};
 $('realno').onclick=()=>$('realask').close();
 $('realyes').onclick=()=>{$('realask').close();setMode('real')};
-$('to-demo').onclick=()=>setMode('demo');
 // one more check before a bot starts on real money
 document.addEventListener('click',e=>{if(MODE==='real'&&e.target.closest('#run')&&!running&&!X.running&&!confirm('Start this bot with REAL money? Max stake '+maxStake()+'.'))e.stopImmediatePropagation()},true);
 // logging out always returns to demo
 const out=dLogout;dLogout=()=>{out();MODE='demo';DW=null;document.body.classList.remove('real');reloadLimit();showMax()};
 })();
+</script>
+<style>
+:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
+#am button.setb{margin-top:6px;border-radius:8px}#am button.setb:hover,#am button.setb:focus-visible{background:color-mix(in srgb,var(--mute) 22%,transparent);color:var(--ink)}
+#am .themes{display:flex;gap:6px;padding:6px 4px}#am .themes button{flex:1;margin:0;padding:8px 0;border:1px solid var(--line);border-radius:8px}
+#am .themes button:hover,#am .themes button:focus-visible{background:color-mix(in srgb,var(--mute) 22%,transparent);color:var(--ink)}
+#am .themes button[aria-pressed="true"]{background:var(--brand);color:var(--bg);border-color:var(--brand)}
+</style>
+<script>
+let themeOpen=false,themeNo=0;
+const themeNow=()=>document.documentElement.dataset.theme||'system';
+function settingsHtml(){
+  return '<button class="setb" data-a="set" aria-expanded="'+themeOpen+'">Settings '+(themeOpen?'▴':'▾')+'</button>'
+    +(themeOpen?'<div class="themes" role="group" aria-label="Display">'+['light','dark','system'].map(t=>'<button data-theme="'+t+'" aria-pressed="'+(themeNow()===t)+'">'+t[0].toUpperCase()+t.slice(1)+'</button>').join('')+'</div>':'')}
+function themeClick(el){
+  const t=el.dataset.theme;if(!t){themeOpen=!themeOpen;return}
+  if(t==='system')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;
+  try{localStorage.setItem('jh_theme',t)}catch(e){}
+  if(typeof mtDraw==='function')mtDraw();
+  // the block editor keeps its own colours, so update them too
+  const ws=window.Blockly&&Blockly.getMainWorkspace();if(ws&&ws.setTheme){const css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim();
+    ws.setTheme(Blockly.Theme.defineTheme('jhpick'+(++themeNo),{base:Blockly.Themes.Classic,componentStyles:{workspaceBackgroundColour:v('--bg'),flyoutBackgroundColour:v('--panel'),flyoutOpacity:1,scrollbarColour:v('--line')}}))}
+}
 </script>
 </body>
 </html>
