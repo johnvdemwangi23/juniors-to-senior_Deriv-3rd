@@ -1382,26 +1382,51 @@ new MutationObserver(sync).observe($('d-bal'),{childList:true});sync();
 <style>
 #acct{width:250px!important;padding:8px!important;border-radius:12px}
 #acct>:not(#am){display:none!important}
-#am div{padding:10px 14px;border-radius:8px;line-height:1.5}
-#am small{display:block;font-size:14px}#am .real small{color:#2a9d90}#am .demo small{color:#c77700}
-#am .demo{background:color-mix(in srgb,var(--mute) 18%,transparent)}
-#am button{display:block;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:10px;margin-top:6px}
+#am-old div{padding:10px 14px;border-radius:8px;line-height:1.5}
+#am-old small{display:block;font-size:14px}#am-old .real small{color:#2a9d90}#am-old .demo small{color:#c77700}
+#am-old .demo{background:color-mix(in srgb,var(--mute) 18%,transparent)}
+#am-old button{display:block;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:10px;margin-top:6px}
 #pill small{color:#c77700}
-#am button{cursor:pointer;border-radius:0 0 8px 8px;transition:background .15s,color .15s}
-#am button:hover,#am button:focus-visible{background:#c62828;color:#fff}
+#am-old button{cursor:pointer;border-radius:0 0 8px 8px;transition:background .15s,color .15s}
+#am-old button:hover,#am-old button:focus-visible{background:#c62828;color:#fff}
 #pill{cursor:pointer}#pill:hover{background:color-mix(in srgb,var(--brand) 12%,transparent)}
 </style>
 <script>
 (()=>{
 const am=document.createElement('div');am.id='am';$('acct').append(am);
 let seen='';
+const FLAG='<svg class="ico" viewBox="0 0 28 28" aria-label="US dollar account"><clipPath id="usc"><circle cx="14" cy="14" r="14"/></clipPath><g clip-path="url(#usc)"><rect width="28" height="28" fill="#fff"/>'+[0,1,2,3,4,5,6].map(i=>'<rect y="'+(i*4.3)+'" width="28" height="2.15" fill="#d22f3f"/>').join('')+'<rect width="15" height="13" fill="#2b3f87"/>'+[3,7,11].map(x=>[3,7,11].map(y=>'<circle cx="'+x+'" cy="'+y+'" r=".9" fill="#fff"/>').join('')).join('')+'</g></svg>',
+  COIN='<span class="ico coin" aria-label="Demo account">Ð</span>';
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+let view=MODE,last=MODE,cur=store('jh_cur')==='KSH'?'KSH':'USD',listOpen=true,rate=null,rateAt=0;
+try{const c=JSON.parse(store('jh_rate'));rate=c.r;rateAt=c.t}catch(e){}
+// display only: Deriv trading stays in the account currency
+function getRate(){if(Date.now()-rateAt<12*3600e3)return;rateAt=Date.now();
+  fetch('https://open.er-api.com/v6/latest/USD').then(r=>r.json()).then(j=>{const r=j&&j.rates&&Number(j.rates.KES);if(r>0){rate=r;store('jh_rate',JSON.stringify({r,t:Date.now()}));draw()}}).catch(()=>{rateAt=Date.now()-12*3600e3+60000})}
+const num=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const show=(n,c)=>{if(!isFinite(n))return'-';return cur==='KSH'&&rate&&(c||'USD')==='USD'?'≈ KSh '+num(n*rate):num(n)+' '+(c||'USD')};
+const acctOf=k=>(window.ACCTS||[]).find(x=>(x.account_type||x.type)===k);
+const balOf=k=>{const a=acctOf(k),live=$('d-bal').textContent.split(' ');
+  if(MODE===k&&live.length>1)return show(parseFloat(live[0]),live[1]);
+  return a&&a.balance!=null?show(Number(a.balance),a.currency):'-'};
+const face=document.createElement('span');face.id='pill-face';$('pill').append(face);let faceSeen='';
 const draw=()=>{
-  const bal=$('d-bal').textContent,list=window.ACCTS||[];
-  const money=a=>a&&a.balance!=null?Number(a.balance).toFixed(2)+' '+(a.currency||'USD'):'-';
-  const row=k=>{const a=list.find(x=>(x.account_type||x.type)===k),on=MODE===k;if(k==='real'&&!a)return'';
-    const v=on?(bal==='-'?'Loading…':bal):money(a),name=k==='real'?'Real account':'Demo account';
-    return `<div class="${k}${on?' on':''}" role="button" tabindex="0" data-m="${k}"><small>${name}</small><b>${v}</b></div>`};
-  const html=row('real')+row('demo')+(bal==='-'?'<button data-a="retry">Try again</button>':'')+(MODE==='demo'&&bal!=='-'?'<button data-a="reset">'+(note||'Reset demo balance')+'</button>':'')+(typeof settingsHtml==='function'?settingsHtml():'')+'<button data-a="out">Log out</button>';
+  if(MODE!==last){last=view=MODE}
+  if(cur==='KSH')getRate();
+  const bal=$('d-bal').textContent,a=acctOf(view),id=a&&(a.account_id||a.id||a.loginid)||'',on=MODE===view;
+  const f=(MODE==='real'?FLAG:COIN)+'<b>'+balOf(MODE)+'</b><span aria-hidden="true">⌄</span>';
+  if(f!==faceSeen){face.innerHTML=faceSeen=f;$('pill').setAttribute('aria-label',(MODE==='real'?'Real':'Demo')+' account, '+balOf(MODE))}
+  const tab=(k,n)=>'<button class="tb" role="tab" aria-selected="'+(view===k)+'" data-v="'+k+'">'+n+'</button>';
+  const c=(k,sym,n)=>'<button class="cu '+k.toLowerCase()+'" data-c="'+k+'" aria-pressed="'+(cur===k)+'"><em>'+sym+'</em><span><b>'+k+'</b><small>'+n+'</small></span>'+(cur===k?'<i>✓</i>':'')+'</button>';
+  let row='<p class="none">No '+view+' account found.</p>';
+  if(a)row='<div class="acc'+(on?' on':'')+'"><button class="pick" data-m="'+view+'">'+(view==='real'?FLAG:COIN)+'<span><b>'+(view==='real'?(a.currency||'USD'):'Demo')+'</b><small>'+id+'</small>'+(on?'':'<small>Tap to switch</small>')+'</span></button><div class="rt"><b>'+balOf(view)+'</b>'
+    +(view==='demo'&&on&&bal!=='-'?'<button class="rs" data-a="reset">'+(note||'Reset balance')+'</button>':'')+'</div></div>';
+  const html='<div class="tabs2" role="tablist">'+tab('real','Real')+tab('demo','Demo')+'</div><p class="h">Display currency</p><div class="curs">'+c('USD','$','US Dollar')+c('KSH','KSh','Kenyan Shilling')+'</div>'
+    +(cur==='KSH'?'<p class="rate">'+(rate?'Approximate, 1 USD ≈ '+rate.toFixed(2)+' KSh. ':'Rate unavailable, showing USD. ')+'<a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></p>':'')
+    +'<button class="line" data-a="list" aria-expanded="'+listOpen+'"><b>Deriv account'+(view==='real'?'s':'')+'</b><span>'+(listOpen?'▴':'▾')+'</span></button>'+(listOpen?row:'')
+    +(bal==='-'?'<button class="line" data-a="retry">Try again</button>':'')
+    +'<a class="hub2" href="https://home.deriv.com/dashboard" target="_blank" rel="noopener">Looking for CFD accounts? Go to Trader’s Hub</a>'
+    +(typeof settingsHtml==='function'?settingsHtml():'')+'<button class="out2" data-a="out">Logout ⇥</button>';
   if(html!==seen)am.innerHTML=seen=html;
 };
 let resetting=false,note='';
@@ -1417,7 +1442,10 @@ async function resetDemo(){
   }catch(x){console.warn(x);say('Reset failed. Tap to try again.',6000)}
   resetting=false;
 }
-am.onclick=e=>{const m=e.target.closest('[data-m]');if(m&&m.dataset.m!==MODE)return askMode(m.dataset.m);const a=e.target.dataset.a;if(a==='set'||e.target.dataset.theme){e.stopPropagation();themeClick(e.target);return draw()}if(a==='reset'){e.stopPropagation();return resetDemo()}if(a==='out')dLogout();if(a==='retry')loadAccounts()};
+am.onclick=e=>{e.stopPropagation();const el=e.target.closest('button');if(!el)return;const d=el.dataset;
+  if(d.v){view=d.v}else if(d.c){cur=d.c;store('jh_cur',cur)}else if(d.m){if(d.m!==MODE)return askMode(d.m)}
+  else if(d.theme||d.a==='set'){themeClick(el)}else if(d.a==='list'){listOpen=!listOpen}else if(d.a==='reset'){return resetDemo()}else if(d.a==='out'){return dLogout()}else if(d.a==='retry'){loadAccounts()}
+  draw()};
 setInterval(draw,1000);draw();
 // if the balance did not load after login, try again by itself
 let tries=0;setInterval(()=>{if(tok()&&$('d-bal').textContent==='-'&&tries<3){tries++;loadAccounts()}},8000);
@@ -2024,7 +2052,7 @@ setInterval(()=>{load(MT.sym);load(X.sym);if(bot){const m=MK.find(x=>x[1]===bot.
 })();
 </script>
 <style>
-#am [data-m]{cursor:pointer}#am .demo,#am .real{background:none}#am .on{background:color-mix(in srgb,var(--mute) 18%,transparent)!important}
+#am-old [data-m]{cursor:pointer}#am-old .demo,#am-old .real{background:none}#am-old .on{background:color-mix(in srgb,var(--mute) 18%,transparent)!important}
 body.real #pill{border:2px solid #c62828}
 #realask{width:min(92vw,400px);background:var(--bg);color:var(--ink);border:2px solid #c62828;border-radius:14px;padding:20px}
 </style>
@@ -2056,10 +2084,10 @@ const out=dLogout;dLogout=()=>{out();MODE='demo';DW=null;document.body.classList
 </script>
 <style>
 :root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
-#am button.setb{margin-top:6px;border-radius:8px}#am button.setb:hover,#am button.setb:focus-visible{background:color-mix(in srgb,var(--mute) 22%,transparent);color:var(--ink)}
-#am .themes{display:flex;gap:6px;padding:6px 4px}#am .themes button{flex:1;margin:0;padding:8px 0;border:1px solid var(--line);border-radius:8px}
-#am .themes button:hover,#am .themes button:focus-visible{background:color-mix(in srgb,var(--mute) 22%,transparent);color:var(--ink)}
-#am .themes button[aria-pressed="true"]{background:var(--brand);color:var(--bg);border-color:var(--brand)}
+#am-old button.setb{margin-top:6px;border-radius:8px}#am-old button.setb:hover,#am-old button.setb:focus-visible{background:color-mix(in srgb,var(--mute) 22%,transparent);color:var(--ink)}
+#am-old .themes{display:flex;gap:6px;padding:6px 4px}#am-old .themes button{flex:1;margin:0;padding:8px 0;border:1px solid var(--line);border-radius:8px}
+#am-old .themes button:hover,#am-old .themes button:focus-visible{background:color-mix(in srgb,var(--mute) 22%,transparent);color:var(--ink)}
+#am-old .themes button[aria-pressed="true"]{background:var(--brand);color:var(--bg);border-color:var(--brand)}
 </style>
 <script>
 let themeOpen=false,themeNo=0;
@@ -2225,5 +2253,31 @@ function fit(){
 setInterval(()=>{if(MT.type==='MU'){ask(MT.sym);fit()}},300);
 })();
 </script>
+<style>
+#acct{width:min(350px,calc(100vw - 16px))!important;padding:0!important;max-height:calc(100vh - 90px);overflow:auto}
+#pill>small,#pill>b{display:none!important}
+#pill-face{display:flex;gap:10px;align-items:center;color:var(--brand)}#pill-face b{font-size:16px;white-space:nowrap}#pill-face>span:last-child{color:var(--ink)}
+.ico{width:28px;height:28px;flex:none;border-radius:50%}.coin{display:inline-flex;align-items:center;justify-content:center;background:#7fa3a6;color:#14262a;font-weight:700}
+#am button{border:0;background:none;color:var(--ink);border-radius:0;font:inherit;cursor:pointer;margin:0}
+#am p{margin:0}#am small{display:block;font-size:11px;opacity:.75}
+#am .tabs2{display:flex}#am .tb{flex:1;padding:13px;border-bottom:2px solid var(--line)}#am .tb[aria-selected=true]{font-weight:700;border-bottom-color:#e5484d}
+#am .h{padding:6px 8px;font-weight:700;font-size:14px}#am .curs{display:flex;gap:6px;padding:0 6px 10px}
+#am .cu{flex:1;display:flex;gap:8px;align-items:center;text-align:left;border-radius:8px;padding:6px 8px;position:relative;border:1px solid var(--line)}
+#am .cu em{font-style:normal;font-weight:700;border-radius:4px;padding:5px 7px;background:#1f7a5733}#am .cu i{position:absolute;right:8px;top:4px;font-style:normal}
+#am .cu[aria-pressed=true]{background:#8b2fe0;border-color:#8b2fe0;color:#fff}
+#am .rate{font-size:11px;padding:0 8px 8px;color:var(--mute)}#am .rate a{color:inherit}
+#am .line{display:flex;width:100%;justify-content:space-between;padding:12px 18px;border-top:4px solid var(--panel)}
+#am .acc{display:flex;gap:8px;align-items:center;margin:0 6px 8px;padding:8px 10px;border-radius:6px}#am .acc.on{background:color-mix(in srgb,var(--mute) 25%,transparent)}
+#am .pick{display:flex;gap:10px;align-items:center;text-align:left;padding:0}#am .rt{margin-left:auto;text-align:right}
+#am button.rs{display:block;margin:4px 0 0 auto;border:1px solid var(--mute);border-radius:4px;padding:3px 9px;font-weight:700;font-size:13px}
+#am .none{padding:8px 18px;color:var(--mute)}
+#am .hub2{display:block;color:#e5484d;padding:12px 10px;border-top:4px solid var(--panel)}
+#am button.setb{display:block;width:100%;text-align:left;padding:12px 18px;border-top:4px solid var(--panel)}
+#am .themes{display:flex;gap:6px;padding:0 10px 10px}#am .themes button{flex:1;padding:7px 0;border:1px solid var(--line);border-radius:6px}
+#am .themes button[aria-pressed=true]{background:var(--brand);color:var(--bg)}
+#am button.out2{display:block;width:100%;text-align:right;padding:14px 18px;border-top:4px solid var(--panel)}
+#am button.out2:hover,#am button.out2:focus-visible{background:#c62828;color:#fff}
+@media (max-width:700px){#pill-face{gap:6px}#pill-face b{font-size:13px}#pill-face .ico{width:22px;height:22px}}
+</style>
 </body>
 </html>
