@@ -310,7 +310,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="act"><button onclick="$('qs').close()">Cancel</button><button class="primary" id="q-load">Load strategy</button></div>
 </dialog>
 
-<dialog id="gate"><h3 style="margin-top:0">Log in to trade</h3><p>You need to log in with Deriv before you can run a bot or place a trade. Quick bots place orders on your Deriv demo account. XML bots use it too.</p>
+<dialog id="gate"><h3 style="margin-top:0">Log in to trade</h3><p>You need to log in with Deriv before you can run a bot or place a trade. Trades go to your Deriv demo account unless you switch to your real account.</p>
 <div class="act"><button id="gate-x">Cancel</button><button class="primary" id="gate-login">Log in with Deriv</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -383,7 +383,7 @@ $('run').onclick=()=>{
   if(!bot){show('dash');return toast('Load or build a bot first.')}
   stake=bot.stake;evenSide=true;running=true;BOT.ref=null;BOT.prev=undefined;
   $('run').textContent='■ STOP';$('run').classList.add('on');$('prog').classList.add('on');$('rstat').textContent='Bot is running';
-  timer=setInterval(step,1000);
+  timer=setInterval(step,200);
 };
 
 // live analysis
@@ -609,12 +609,12 @@ async function loadAccounts(){
     if($('d-sel').value)await connectAcct();else dlog('No demo account found. Create one in Deriv, then log in again.');
   }catch(e){dlog('Accounts failed: '+e.message)}
 }
-let DW=null;
+let DW=null,MODE='demo'; // every page load starts in demo
 async function connectAcct(){
-  const id=$('d-sel').value;if(!id)return dlog('No account selected');
+  const real=(window.ACCTS||[]).find(a=>(a.account_type||a.type)==='real'),id=MODE==='real'?real&&(real.account_id||real.id||real.loginid):$('d-sel').value;if(!id)return dlog('No account selected');
   try{
     const j=await dapi('/trading/v1/options/accounts/'+encodeURIComponent(id)+'/otp','POST'),url=(j.data||j).url;
-    if(!url||!url.includes('/ws/demo'))return dlog('Blocked: this is not a demo account. Real accounts are locked in this version.');
+    if(!url||!url.includes('/ws/'+MODE))return dlog('Blocked: Deriv returned the wrong account type.');
     if(DW)DW.close();DW=new WebSocket(url);
     DW.onopen=()=>{dlog('Demo account connected');DW.send(JSON.stringify({balance:1,subscribe:1}))};
     DW.onmessage=e=>{let r;try{r=JSON.parse(e.data)}catch(x){return}
@@ -961,7 +961,7 @@ function xSettle(r){
   const p=X.pos,g=p.got.slice(0,p.dur),R=[0,...g.map(x=>x.p-p.entry)],lt=g[g.length-1],win=r?r.gain>0:!!mtEval(p.t,R,p.q,lt.d);
   const profit=r?r.gain:win?p.pay-p.stake:-p.stake;if(win&&!r)bal+=p.pay;pl+=profit;runs++;win?won++:lost++;sum();
   X.last={win,profit,stake:p.stake,payout:win?p.pay:0,type:p.ptype,entry:p.entry,exit:lt.p,barrier:p.q.k};
-  entry(esc((r?'DEMO #'+r.id+' ':'')+MLB[p.t]+' ('+p.dur+' tick'+(p.dur>1?'s':'')+') '+(/RISE|FALL|HIGHER|LOWER|TOUCH|ASIAN|ENDIN|ENDOUT|STAY|GOOUT/.test(p.t)?'exit '+lt.p.toFixed(3):'digit '+lt.d)+', stake '+p.stake.toFixed(2)),win?'w':'l',(profit>=0?'+':'')+profit.toFixed(2));
+  entry(esc((r?MODE.toUpperCase()+' #'+r.id+' ':'')+MLB[p.t]+' ('+p.dur+' tick'+(p.dur>1?'s':'')+') '+(/RISE|FALL|HIGHER|LOWER|TOUCH|ASIAN|ENDIN|ENDOUT|STAY|GOOUT/.test(p.t)?'exit '+lt.p.toFixed(3):'digit '+lt.d)+', stake '+p.stake.toFixed(2)),win?'w':'l',(profit>=0?'+':'')+profit.toFixed(2));
   X.pos=null;X.phase='after';
   const Lm=xLim();
   if(Lm.loss>0&&pl<=-Lm.loss)return xStop('Stopped: max loss of '+Lm.loss+' reached');
@@ -1224,18 +1224,20 @@ box.innerHTML='<button id="stopall">■ Stop all</button><label>Daily loss limit
 $('foot').prepend(box);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const today=()=>new Date().toDateString();
+const sfx=()=>MODE==='real'?'_real':'';
 let limit=load('jh_limit',20),day=load('jh_day',null),last=pl;
+window.reloadLimit=()=>{limit=load('jh_limit'+sfx(),MODE==='real'?10:20);day=load('jh_day'+sfx(),null);if(!day||day.d!==today())day={d:today(),net:0};$('limit').value=limit;last=pl;show()};
 if(!day||day.d!==today())day={d:today(),net:0};
 $('limit').value=limit;
 const hit=()=>{if(day.d!==today())day={d:today(),net:0};return day.net<=-limit};
 const stopAll=why=>{if(running)stopRun(why);if(X.running)xStop(why)};
 const show=()=>{$('used').textContent=hit()?'Limit reached':'Lost '+Math.max(0,-day.net).toFixed(2)};
-window.limitHit=hit;window.addDay=g=>{hit();day.net+=g;save('jh_day',day);if(hit())stopAll('Stopped: daily loss limit reached');show()};
+window.limitHit=hit;window.addDay=g=>{hit();day.net+=g;save('jh_day'+sfx(),day);if(hit())stopAll('Stopped: daily loss limit reached');show()};
 $('stopall').onclick=()=>stopAll('Stopped: you pressed Stop all');
-$('limit').onchange=()=>{const v=+$('limit').value;if(v>0){limit=v;save('jh_limit',v)}else $('limit').value=limit;if(hit())stopAll('Stopped: daily loss limit reached');show()};
+$('limit').onchange=()=>{const v=+$('limit').value;if(v>0){limit=v;save('jh_limit'+sfx(),v)}else $('limit').value=limit;if(hit())stopAll('Stopped: daily loss limit reached');show()};
 const base=sum;
 sum=function(){base.apply(this,arguments);
-  if(runs){hit();day.net+=pl-last;save('jh_day',day)}
+  if(runs){hit();day.net+=pl-last;save('jh_day'+sfx(),day)}
   last=pl;if(hit())stopAll('Stopped: daily loss limit reached');show()};
 document.addEventListener('click',e=>{if(e.target.closest('#run')&&!running&&!X.running&&hit()){e.stopImmediatePropagation();$('rstat').textContent='Daily loss limit reached. Try again tomorrow.'}},true);
 show();
@@ -1245,14 +1247,26 @@ show();
 (()=>{
 // quick bots place real orders on the Deriv DEMO account only
 let seq=1000,busy=false,sess=0;
-const ask=(ws,msg,done,ms=15000)=>new Promise((ok,no)=>{const id=++seq;
-  const end=(f,v)=>{clearTimeout(t);ws.removeEventListener('message',on);ws.removeEventListener('close',cl);f(v)};
+const ask=(ws,msg,done,ms=15000)=>new Promise((ok,no)=>{const id=++seq,order=!!(msg.buy||msg.proposal_open_contract);if(order)window.inFlight=(window.inFlight||0)+1;
+  if(window.fitDuration){if(msg.proposal&&msg.duration)fitDuration(msg);if(msg.parameters&&msg.parameters.duration)fitDuration(msg.parameters)}
+  const end=(f,v)=>{if(order)window.inFlight--;clearTimeout(t);ws.removeEventListener('message',on);ws.removeEventListener('close',cl);f(v)};
   const on=e=>{let r;try{r=JSON.parse(e.data)}catch(x){return}if(r.req_id!==id)return;
     if(r.error)return end(no,Error(r.error.message||'Deriv error'));if(!done||done(r))end(ok,r)};
   const cl=()=>end(no,Error('Demo connection closed'));
   const t=setTimeout(()=>end(no,Error('Deriv did not answer in time')),ms);
   ws.addEventListener('message',on);ws.addEventListener('close',cl);ws.send(JSON.stringify(Object.assign({req_id:id},msg)))});
 window.derivAsk=ask;
+// stake trades are bought in one round trip; payout trades still need a price first
+window.derivBuy=async(ws,q,cap=maxStake())=>{
+  if(q.basis==='stake'){
+    if(!(q.amount<=cap))throw Error('stake is above the '+cap+' safety cap');
+    const {proposal,...parameters}=q;
+    const b=(await ask(ws,{buy:'1',price:q.amount,parameters})).buy;
+    return{id:b.contract_id,cost:Number(b.buy_price??q.amount)}}
+  const p=(await ask(ws,q)).proposal;
+  if(!(Number(p.ask_price)<=cap))throw Error('stake is above the '+cap+' safety cap');
+  const b=(await ask(ws,{buy:p.id,price:Number(p.ask_price)})).buy;
+  return{id:b.contract_id,cost:Number(p.ask_price)}};
 $('run').addEventListener('click',()=>{sess++});
 step=async function(){
   if(!tok())return stopRun('Stopped: your Deriv session expired, please log in again');
@@ -1260,8 +1274,8 @@ step=async function(){
   const b=bot,d=botTick();if(d===null)return;
   if((b.cond==='even'&&d%2)||(b.cond==='odd'&&d%2===0))return;
   const ws=DW;
-  if(!ws||ws.readyState!==1||!ws.url.includes('/demo'))return stopRun('Stopped: demo account is not connected');
-  if(stake>100)return stopRun('Stopped: stake is above the 100 safety cap');
+  if(!ws||ws.readyState!==1||!ws.url.includes('/ws/'+MODE))return stopRun('Stopped: account is not connected');
+  if(stake>maxStake())return stopRun('Stopped: stake is above your max stake of '+maxStake());
   const even=b.fixed?b.side:evenSide;
   const type=b.type==='EVENODD'?(even?'DIGITEVEN':'DIGITODD'):{OVER:'DIGITOVER',UNDER:'DIGITUNDER',DIFF:'DIGITDIFF'}[b.type];
   const m=MK.find(x=>x[1]===b.sym);
@@ -1271,13 +1285,11 @@ step=async function(){
   try{
     const q={proposal:1,contract_type:type,underlying_symbol:m[0],currency:$('d-bal').textContent.split(' ')[1]||'USD',amount,basis:'stake',duration:1,duration_unit:'t'};
     if(b.type!=='EVENODD')q.barrier=String(b.bar);
-    const p=(await ask(ws,q)).proposal;
-    if(mine!==sess||!running)return;
-    id=(await ask(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
+    id=(await derivBuy(ws,q)).id;
     const c=(await ask(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,30000)).proposal_open_contract;
     const gain=Number(c.profit),win=gain>0;
     totStake+=amount;pl+=gain;runs++;win?won++:lost++;
-    entry('DEMO '+label+' #'+id+' (stake '+amount.toFixed(2)+')',win?'w':'l',(win?'+':'')+gain.toFixed(2));
+    entry(MODE.toUpperCase()+' '+label+' #'+id+' (stake '+amount.toFixed(2)+')',win?'w':'l',(win?'+':'')+gain.toFixed(2));
     if(mine===sess){if(win)stake=b.stake;else{stake=stake*b.mul;if(b.type==='EVENODD'&&!b.fixed)evenSide=!evenSide}}
     sum();
     if(running&&mine===sess){if(pl>=b.tp)stopRun('Take profit reached');else if(pl<=-b.sl)stopRun('Stop loss reached')}
@@ -1299,7 +1311,7 @@ $('mt-buys').onclick=async e=>{
   const t=btn.dataset.t,ct=TY[t],P=MT.prm,ws=DW,sym=MT.sym;
   if(limitHit())return alert('Daily loss limit reached. Try again tomorrow.');
   if(!ct)return openDemo(t);
-  if(!ws||ws.readyState!==1||!ws.url.includes('/demo'))return alert('Your demo account is not connected.');
+  if(!ws||ws.readyState!==1||!ws.url.includes('/ws/'+MODE))return alert('Your account is not connected.');
   if(!MS[sym].live)return alert('Live data for this instrument is not ready yet.');
   const off=v=>(v<0?'-':'+')+Math.abs(v).toFixed(mdec());
   const q={proposal:1,contract_type:ct,underlying_symbol:sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount:Math.round(MT.val*100)/100,basis:MT.mode,duration:MT.dur,duration_unit:'t'};
@@ -1309,12 +1321,11 @@ $('mt-buys').onclick=async e=>{
   if(ct==='TICKHIGH'||ct==='TICKLOW')q.selected_tick=+P.sel;
   buying=true;let id=null;
   try{
-    const p=(await derivAsk(ws,q)).proposal;
-    if(!(Number(p.ask_price)<=100))throw Error('stake is above the 100 safety cap');
-    id=(await derivAsk(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
-    buying=false;tradeToast('open',t,sym,Number(p.ask_price));
+    const t0=Date.now();btn.style.opacity=.5;
+    const bought=await derivBuy(ws,q).finally(()=>{btn.style.opacity=''});id=bought.id;
+    buying=false;tradeToast('open',t,sym,bought.cost,null,Date.now()-t0);
     const c=(await derivAsk(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,60000)).proposal_open_contract;
-    const g=Number(c.profit);mtLog('DEMO '+MLB[t]+' #'+id,g>0,g);addDay(g);tradeToast('close',t,sym,g,ct.startsWith('DIGIT')?c:null);done();
+    const g=Number(c.profit);mtLog(MODE.toUpperCase()+' '+MLB[t]+' #'+id,g>0,g);addDay(g);tradeToast('close',t,sym,g,ct.startsWith('DIGIT')?c:null);done();
   }catch(x){alert(id?'Check trade #'+id+' in Deriv: '+x.message:'Trade not placed: '+x.message)}
   finally{if(!id)buying=false}
 };
@@ -1341,15 +1352,14 @@ const am=document.createElement('div');am.id='am';$('acct').append(am);
 let seen='';
 const draw=()=>{
   const bal=$('d-bal').textContent,list=window.ACCTS||[];
-  const real=list.find(a=>(a.account_type||a.type)==='real');
   const money=a=>a&&a.balance!=null?Number(a.balance).toFixed(2)+' '+(a.currency||'USD'):'-';
-  const demo=bal!=='-'?bal:money(list.find(a=>(a.account_type||a.type)==='demo'));
-  const html=(real?'<div class="real"><small>Real account</small><b>'+money(real)+'</b></div>':'')
-    +'<div class="demo"><small>Demo account</small><b>'+(demo==='-'?'Not loaded':demo)+'</b></div>'
-    +(demo==='-'?'<button data-a="retry">Try again</button>':'')+'<button data-a="out">Log out</button>';
+  const row=k=>{const a=list.find(x=>(x.account_type||x.type)===k),on=MODE===k;if(k==='real'&&!a)return'';
+    const v=on?(bal==='-'?'Loading…':bal):money(a),name=k==='real'?'Real account':'Demo account';
+    return `<div class="${k}${on?' on':''}" role="button" tabindex="0" data-m="${k}"><small>${name}</small><b>${v}</b></div>`};
+  const html=row('real')+row('demo')+(bal==='-'?'<button data-a="retry">Try again</button>':'')+'<button data-a="out">Log out</button>';
   if(html!==seen)am.innerHTML=seen=html;
 };
-am.onclick=e=>{const a=e.target.dataset.a;if(a==='out')dLogout();if(a==='retry')loadAccounts()};
+am.onclick=e=>{const m=e.target.closest('[data-m]');if(m&&m.dataset.m!==MODE)return askMode(m.dataset.m);const a=e.target.dataset.a;if(a==='out')dLogout();if(a==='retry')loadAccounts()};
 setInterval(draw,1000);draw();
 // if the balance did not load after login, try again by itself
 let tries=0;setInterval(()=>{if(tok()&&$('d-bal').textContent==='-'&&tries<3){tries++;loadAccounts()}},8000);
@@ -1368,8 +1378,8 @@ xBuy=async function(ptype){
   const ct=TY[t],ws=DW;
   if(!ct)return xStop('Stopped: contract type "'+ptype+'" cannot place demo orders yet');
   if(!(stake>0))return xStop('Stopped: stake is not a positive number');
-  if(stake>100||(Lm.stake>0&&stake>Lm.stake))return xStop('Stopped: stake '+stake+' is above the stake cap');
-  if(!ws||ws.readyState!==1||!ws.url.includes('/demo'))return xStop('Stopped: demo account is not connected');
+  if(stake>maxStake()||(Lm.stake>0&&stake>Lm.stake))return xStop('Stopped: stake '+stake+' is above the stake cap');
+  if(!ws||ws.readyState!==1||!ws.url.includes('/ws/'+MODE))return xStop('Stopped: account is not connected');
   const hi=parseFloat(b1)||0,lo=b2!==undefined?parseFloat(b2)||0:-hi,dec=MS[X.sym].dec??2,off=v=>(v<0?'-':'+')+Math.abs(v).toFixed(dec);
   const q={proposal:1,contract_type:ct,underlying_symbol:X.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount:stake,basis:'stake',duration:dur,duration_unit:unit};
   if(/^DIGIT(MATCH|DIFF|OVER|UNDER)$/.test(ct))q.barrier=String(pred);
@@ -1378,9 +1388,7 @@ xBuy=async function(ptype){
   const pos={t,q:{b:pred,k:hi},dur,stake,pay:0,ptype,entry:X.tick.p,got:[]};
   X.pos=pos;X.phase='demo';open=true;let id=null;
   try{
-    const p=(await derivAsk(ws,q)).proposal;
-    if(X.pos!==pos||!X.running)return;
-    id=(await derivAsk(ws,{buy:p.id,price:Number(p.ask_price)})).buy.contract_id;
+    id=(await derivBuy(ws,q)).id;
     const secs=dur*({t:2,s:1,m:60,h:3600,d:86400}[unit]||1);
     const c=(await derivAsk(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,Math.min(secs,86400)*1000+60000)).proposal_open_contract;
     if(X.pos!==pos)return;
@@ -1397,20 +1405,20 @@ xBuy=async function(ptype){
 // Accumulators and Multipliers: stay open until sold or closed by Deriv (demo account only)
 const box=document.createElement('div');box.id='demo-open';$('mt-buys').after(box);
 const open=new Map();let seq=900000,busy=false;
-const live=()=>DW&&DW.readyState===1&&DW.url.includes('/demo');
+const live=()=>DW&&DW.readyState===1&&DW.url.includes('/ws/'+MODE);
 const draw=()=>{box.innerHTML=[...open].map(([id,p])=>'<p style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>'+MLB[p.t]+' #'+id+' · '+(p.profit>=0?'+':'')+p.profit.toFixed(2)+'</span><button data-sell="'+id+'">Sell</button></p>').join('')};
 function follow(id){const p=open.get(id),ws=DW,req=++seq;p.ws=ws;
   const on=e=>{let r;try{r=JSON.parse(e.data)}catch(x){return}if(r.req_id!==req)return;
     if(r.error){ws.removeEventListener('message',on);return}
     const c=r.proposal_open_contract;if(!c||!open.has(id))return;p.profit=Number(c.profit)||0;
-    if(Number(c.is_sold)===1){ws.removeEventListener('message',on);open.delete(id);mtLog('DEMO '+MLB[p.t]+' #'+id,p.profit>0,p.profit);addDay(p.profit);mtDraw()}
+    if(Number(c.is_sold)===1){ws.removeEventListener('message',on);open.delete(id);mtLog(MODE.toUpperCase()+' '+MLB[p.t]+' #'+id,p.profit>0,p.profit);addDay(p.profit);mtDraw()}
     draw()};
   ws.addEventListener('message',on);ws.send(JSON.stringify({proposal_open_contract:1,contract_id:id,subscribe:1,req_id:req}))}
 window.openDemo=async t=>{
   if(busy)return;const ws=DW,P=MT.prm,amount=Math.round(MT.val*100)/100;
-  if(!live())return alert('Your demo account is not connected.');
+  if(!live())return alert('Your account is not connected.');
   if(!MS[MT.sym].live)return alert('Live data for this instrument is not ready yet.');
-  if(amount>100)return alert('Stake is above the 100 safety cap.');
+  if(amount>maxStake())return alert('Stake is above your max stake of '+maxStake()+'. You can change it in the bottom bar.');
   const q={proposal:1,contract_type:t,underlying_symbol:MT.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount,basis:'stake'};
   if(t==='ACCU')q.growth_rate=P.g/100;else q.multiplier=+P.mult;
   const lim={};if(+P.tp>0)lim.take_profit=+P.tp;if(t!=='ACCU'&&+P.sl>0)lim.stop_loss=+P.sl;
@@ -1443,7 +1451,7 @@ function watch(){
     if(r.subscription)sub=r.subscription.id;
     const d=r.proposal&&r.proposal.contract_details;if(d){info={dist:Number(d.barrier_spot_distance),stats:d.ticks_stayed_in||[]};mtDraw()}};
   ws.addEventListener('message',on);
-  ws.send(JSON.stringify({proposal:1,subscribe:1,req_id:id,contract_type:'ACCU',underlying_symbol:MT.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount:Math.min(100,MT.val),basis:'stake',growth_rate:MT.prm.g/100}));
+  ws.send(JSON.stringify({proposal:1,subscribe:1,req_id:id,contract_type:'ACCU',underlying_symbol:MT.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount:Math.min(maxStake(),MT.val),basis:'stake',growth_rate:MT.prm.g/100}));
 }
 function chart(){
   const t=MS[MT.sym].t.slice(-45);if(t.length<2)return;
@@ -1515,9 +1523,9 @@ new MutationObserver(flag).observe($('mt-buys'),{childList:true});flag();
 const WIN='#2aa79b',LOSS='#e5484d',PICK='#2c3563';
 const box=document.createElement('div');box.id='toasts';box.setAttribute('role','status');document.body.append(box);
 let flash=null;
-window.tradeToast=(kind,t,sym,amount,c)=>{
+window.tradeToast=(kind,t,sym,amount,c,ms)=>{
   const d=document.createElement('div'),name=esc(MLB[t]+' on '+iname(sym));
-  if(kind==='open')d.innerHTML='<b>Trade opened:</b> '+name+'<br>Stake: <b>'+amount.toFixed(2)+' USD</b>';
+  if(kind==='open')d.innerHTML='<b>Trade opened:</b> '+name+'<br>Stake: <b>'+amount.toFixed(2)+' USD</b>'+(ms?' · confirmed in '+(ms/1000).toFixed(1)+' s':'');
   else{d.className=amount>0?'w':'l';d.innerHTML='<b>Trade closed:</b> '+name+'<br>Total profit/loss: <b>'+(amount>0?'+':'')+amount.toFixed(2)+' USD</b>';
     if(c){const x=c.exit_spot_display_value??c.exit_tick_display_value??c.exit_spot??c.exit_tick,str=typeof x==='number'?x.toFixed(MS[sym].dec??2):String(x??'');
       const n=parseInt(str.slice(-1),10);if(!isNaN(n)){flash={sym,d:n,win:amount>0};const mine=flash;setTimeout(()=>{if(flash===mine){flash=null;mtDraw()}},4000)}}}
@@ -1671,7 +1679,7 @@ setInterval(()=>{save('sym',MT.sym);save('type',MT.type);save('digit',MT.prm.b)}
 <dialog id="consent" aria-labelledby="consent-t" style="width:min(92vw,400px);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px">
 <h3 id="consent-t" style="margin-top:0">Allow Juniors Hub to connect to Deriv?</h3>
 <p>If you accept, this site can:</p>
-<ul style="padding-left:18px;line-height:1.7"><li>See your Deriv accounts and balances</li><li>Place and close trades on your demo account when you or your bot ask</li></ul>
+<ul style="padding-left:18px;line-height:1.7"><li>See your Deriv accounts and balances</li><li>Place and close trades on your demo account, or on your real account if you switch to it, when you or your bot ask</li></ul>
 <p style="color:var(--mute)">You sign in on Deriv’s own page, so this site never sees your password. You can log out at any time.</p>
 <div style="display:flex;gap:10px;justify-content:flex-end"><button id="consent-no" style="padding:10px 18px">Decline</button><button id="consent-yes" class="primary" style="padding:10px 18px">Accept</button></div>
 </dialog>
@@ -1919,6 +1927,78 @@ window.derivAsk=function(ws,msg,done,ms){
       if(X.wantSell&&c.is_valid_to_sell){sold=true;ws.send(JSON.stringify({sell:msg.contract_id,price:0,req_id:++n}));entry(esc('Sell requested for #'+msg.contract_id),'','')}X.oc=null}
     return done(r)},ms);
 };
+})();
+</script>
+<style>#maxstake{width:64px;padding:2px 4px}#foot{overflow-x:auto;white-space:nowrap}</style>
+<script>
+(()=>{
+// your own stake ceiling, saved in this browser
+let max=1000;try{max=+localStorage.getItem('jh_max')||1000}catch(e){}
+const l=document.createElement('label');l.innerHTML='Max stake <input id="maxstake" type="number" min="1" inputmode="decimal">';$('safe').append(l);
+let realMax=10;try{realMax=+localStorage.getItem('jh_max_real')||10}catch(e){}
+window.maxStake=()=>MODE==='real'?realMax:max;
+window.showMax=()=>{$('maxstake').value=maxStake()};showMax();
+$('maxstake').onchange=()=>{const v=+$('maxstake').value;if(v>0){if(MODE==='real')realMax=v;else max=v;try{localStorage.setItem(MODE==='real'?'jh_max_real':'jh_max',v)}catch(e){}}else showMax()};
+// duration rules come from Deriv (contracts_for), per market and contract
+const rules={},asked={};
+const secs=d=>{const m=/^(\d+)([smhd])$/.exec(d||'');return m?m[1]*{s:1,m:60,h:3600,d:86400}[m[2]]:0};
+function load(sym){if(!sym||rules[sym]||!DW||DW.readyState!==1||asked[sym]>Date.now()-10000)return;asked[sym]=Date.now();
+  derivAsk(DW,{contracts_for:sym}).then(r=>{rules[sym]=(r.contracts_for&&r.contracts_for.available)||[];mtDraw()}).catch(()=>{})}
+function find(q){let c=(rules[q.underlying_symbol]||[]).filter(x=>x.contract_type===q.contract_type);
+  if(q.contract_type==='CALL'||q.contract_type==='PUT'){const f=c.filter(x=>(x.barrier_category==='euro_atm')===!q.barrier);if(f.length)c=f}return c}
+function pick(q,want){const c=find(q);if(!c.length)return null;
+  const t=c.filter(x=>/t$/.test(x.min_contract_duration));
+  if(t.length){const lo=Math.min(...t.map(x=>parseInt(x.min_contract_duration))),hi=Math.max(...t.map(x=>parseInt(x.max_contract_duration)));return{duration:Math.min(hi,Math.max(lo,want)),duration_unit:'t'}}
+  const lo=Math.min(...c.map(x=>secs(x.min_contract_duration)).filter(Boolean));
+  if(!isFinite(lo))return null;
+  return lo>=86400?{duration:Math.max(Math.ceil(lo/86400),want),duration_unit:'d'}:{duration:Math.max(Math.ceil(lo/60),want),duration_unit:'m'}}
+window.fitDuration=q=>{const c=find(q);if(!c.length)return;
+  // keep a time duration that was chosen on purpose and is allowed
+  if(q.duration_unit!=='t'&&c.some(x=>{const v=q.duration*secs('1'+q.duration_unit);return v>=secs(x.min_contract_duration)&&v<=secs(x.max_contract_duration)}))return;
+  const f=pick(q,q.duration);if(f)Object.assign(q,f)};
+// the stepper shows the duration that will really be sent
+const TY={RISE:'CALL',FALL:'PUT',HIGHER:'CALL',LOWER:'PUT',TOUCH:'ONETOUCH',NOTOUCH:'NOTOUCH',ENDIN:'EXPIRYRANGE',ENDOUT:'EXPIRYMISS',STAYIN:'RANGE',GOOUT:'UPORDOWN',ASIANU:'ASIANU',ASIAND:'ASIAND',HIGHTICK:'TICKHIGH',LOWTICK:'TICKLOW',ONLYUP:'RUNHIGH',ONLYDOWN:'RUNLOW'};
+function label(){const o=$('mt-params').querySelector('.stp output'),b=$('mt-buys').querySelector('[data-t]');if(!o||!b)return;
+  const t=b.dataset.t,q={underlying_symbol:MT.sym,contract_type:TY[t]||'DIGIT'+(t==='MATCH'?'MATCH':t),barrier:['RISE','FALL'].includes(t)?undefined:1},f=pick(q,MT.dur);
+  const n=f?f.duration:MT.dur,u=f?{t:'Tick',m:'Minute',d:'Day'}[f.duration_unit]:'Tick',text=n+' '+u+(n>1?'s':'');
+  if(o.textContent!==text)o.textContent=text;const h=o.closest('.stp').parentElement.querySelector('b');if(h&&/Ticks|Duration/.test(h.textContent))h.textContent=u==='Tick'?'Ticks':'Duration'}
+setInterval(()=>{load(MT.sym);load(X.sym);if(bot){const m=MK.find(x=>x[1]===bot.sym);if(m)load(m[0])}label()},400);
+})();
+</script>
+<style>
+#am [data-m]{cursor:pointer}#am .demo,#am .real{background:none}#am .on{background:color-mix(in srgb,var(--mute) 18%,transparent)!important}
+#realbar{display:none;position:sticky;top:0;z-index:50;background:#c62828;color:#fff;text-align:center;padding:6px 10px;font-weight:700}
+#realbar button{margin-left:10px;padding:2px 10px;background:#fff;color:#c62828;border:0;border-radius:6px}
+body.real #realbar{display:block}body.real #pill{border:2px solid #c62828}
+#realask{width:min(92vw,400px);background:var(--bg);color:var(--ink);border:2px solid #c62828;border-radius:14px;padding:20px}
+</style>
+<div id="realbar" role="alert">REAL MONEY: trades use your real balance <button id="to-demo">Back to demo</button></div>
+<dialog id="realask" aria-labelledby="realask-t"><h3 id="realask-t" style="margin-top:0">Switch to your real account?</h3>
+<p>Trades and bots will use real money. You can lose all you stake, and past results do not predict the next one.</p>
+<p>Real mode starts with a max stake of 10 and a daily loss limit of 10. Check both in the bottom bar.</p>
+<label style="display:flex;gap:8px"><input type="checkbox" id="realok"> I understand I can lose real money</label>
+<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button id="realno">Stay on demo</button><button id="realyes" class="primary" disabled>Use real account</button></div></dialog>
+<script>
+(()=>{
+document.body.prepend($('realbar'));
+function setMode(m){
+  if(window.inFlight>0||$('demo-open').children.length)return alert('Wait for open trades to finish, or sell them, before switching accounts.');
+  if(running)stopRun('Stopped: account switched');if(X.running)xStop('Stopped: account switched');
+  if(DW){DW.onclose=null;DW.onmessage=null;DW.close();DW=null}
+  MODE=m;$('d-bal').textContent='-';document.body.classList.toggle('real',m==='real');
+  const small=$('pill').querySelector('small');small.textContent=(m==='real'?'Real':'Demo')+' account ▾';
+  const lab=$('mt-bal').previousElementSibling;if(lab)lab.textContent=(m==='real'?'Real':'Demo')+' balance';
+  resetSum();reloadLimit();showMax();connectAcct();
+}
+window.askMode=m=>{if(m==='demo')return setMode('demo');$('realok').checked=false;$('realyes').disabled=true;$('realask').showModal()};
+$('realok').onchange=()=>{$('realyes').disabled=!$('realok').checked};
+$('realno').onclick=()=>$('realask').close();
+$('realyes').onclick=()=>{$('realask').close();setMode('real')};
+$('to-demo').onclick=()=>setMode('demo');
+// one more check before a bot starts on real money
+document.addEventListener('click',e=>{if(MODE==='real'&&e.target.closest('#run')&&!running&&!X.running&&!confirm('Start this bot with REAL money? Max stake '+maxStake()+'.'))e.stopImmediatePropagation()},true);
+// logging out always returns to demo
+const out=dLogout;dLogout=()=>{out();MODE='demo';DW=null;document.body.classList.remove('real');reloadLimit();showMax()};
 })();
 </script>
 </body>
