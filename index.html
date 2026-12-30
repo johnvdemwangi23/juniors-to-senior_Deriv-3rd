@@ -201,7 +201,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <div><div class="btool"><button onclick="bzoom(.1)">Zoom in</button><button onclick="bzoom(-.1)">Zoom out</button><button onclick="bReset()">Reset blocks</button></div>
 <div class="bws" id="bws">
 <div class="blk" id="blk-trade"><h4>1. Trade parameters</h4><div class="brow">
-<label>Market<select id="bb-sym"><option>Volatility 10</option><option>Volatility 25</option><option>Volatility 50</option><option>Volatility 75</option><option selected>Volatility 100</option></select></label>
+<label>Market<select id="bb-sym"><option>Volatility 10</option><option>Volatility 25</option><option>Volatility 50</option><option>Volatility 75</option><option selected>Volatility 100</option><option>Volatility 10 (1s)</option><option>Volatility 15 (1s)</option><option>Volatility 25 (1s)</option><option>Volatility 30 (1s)</option><option>Volatility 50 (1s)</option><option>Volatility 75 (1s)</option><option>Volatility 90 (1s)</option><option>Volatility 100 (1s)</option></select></label>
 <label>Trade type<span>Digits, 1 tick</span></label>
 <label>Stake<input id="bb-stake" type="number" min="1" value="1"></label>
 <label>Prediction digit<input id="bb-bar" type="number" min="0" max="9" value="4"></label></div></div>
@@ -227,7 +227,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <h3 style="margin:0 0 8px">Auto-scanner: all Volatility indices</h3>
 <div class="la-card"><div class="la-ctl"><label>Scan window (ticks)<input id="sc-n" type="number" min="10" max="1000" value="200" style="width:100px"></label>
 <div style="display:flex;gap:6px;align-items:end"><button class="scq">25</button><button class="scq">50</button><button class="scq">100</button><button id="sc-go">Stop</button></div></div>
-<div class="sc-stats"><div><small>Markets</small><b id="sc-m">10</b></div><div><small>Ticks scanned</small><b id="sc-t">0</b></div><div><small>Outside normal range</small><b id="sc-f">0</b></div></div>
+<div class="sc-stats"><div><small>Markets</small><b id="sc-m">13</b></div><div><small>Ticks scanned</small><b id="sc-t">0</b></div><div><small>Outside normal range</small><b id="sc-f">0</b></div></div>
 <div id="sc-now"></div><small style="display:block;margin-top:12px">Feed</small><div id="sc-feed" class="log"></div>
 <p><small>Only live Deriv ticks are shown. A window of ticks drifts from the expected percentages by chance, so a flag does not predict the next tick.</small></p></div>
 </section><section id="p-live-old" class="hide"><div class="card"><h3>Live analysis <span style="font-weight:400;color:var(--mute)" id="lsrc">(simulated ticks)</span></h3>
@@ -292,6 +292,27 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <a href="https://app.deriv.com/" target="_blank" rel="noopener">Open Deriv Trader</a>
   <a href="https://www.tradingview.com/" target="_blank" rel="noopener">Open TradingView</a>
   <a href="https://app.deriv.com/copytrading" target="_blank" rel="noopener">Open Copy Trading</a></div></section>
+<section id="p-ai" class="hide"><div class="sai">
+<h2>Signal AI</h2>
+<div id="sai-setup">
+<p class="sai-sub">Scans Volatility markets for Over / Under digit contracts using recent live ticks.</p>
+<div class="sai-form">
+<label>Select strategy<select id="sai-strat"><option>Over &amp; Under</option></select></label>
+<label>Watch market<select id="sai-watch"><option value="">Off (scan all 13)</option></select></label>
+<label>Ticks<select id="sai-ticks"><option>500</option><option>1000</option><option selected>3000</option><option>5000</option></select></label>
+<label>Min signal score<input id="sai-min" type="number" min="50" max="90" value="60"></label></div>
+<div class="sai-tick"><small id="sai-tickname">Latest tick</small><b id="sai-tickv">waiting</b></div>
+<button class="sai-btn" id="sai-go">Analyse</button></div>
+<div id="sai-scan" hidden><h3>Analysis dashboard · Over &amp; Under · <span id="sai-pass">Pass 1</span></h3>
+<div class="sai-bar"><i id="sai-prog"></i></div>
+<div id="sai-log" role="log"></div>
+<button class="sai-btn sai-stop" id="sai-stop">Stop scanning</button></div>
+<div id="sai-result" hidden><h3>Analysis complete</h3><p class="sai-sub" id="sai-age"></p>
+<div class="sai-tbl"><table><thead><tr><th>Rank</th><th>Market</th><th>Signal</th><th>Score</th><th>Chance</th></tr></thead><tbody id="sai-rows"></tbody></table></div>
+<div class="sai-best" id="sai-best"></div>
+<p class="sai-note">The score shows how strongly recent ticks lean one way. It is <b>not</b> your chance of winning: that is the "Chance" column, whatever the score. Because many markets and contracts are compared, random digits often score in the 60s or 70s.</p>
+<div class="sai-acts"><button class="sai-btn sai-alt" id="sai-again">Scan again</button><button class="sai-btn" id="sai-load">Load signal bot</button></div></div>
+</div></section>
 </main>
 
 <button class="discl" onclick="alert('Trading involves risk and you can lose all the money you stake. Digit outcomes on synthetic indices are random and past results do not predict future ones. Only trade what you can afford to lose. This tool does not give financial advice.')">Risk disclaimer</button>
@@ -315,7 +336,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <div class="act"><button id="gate-x">Cancel</button><button class="primary" id="gate-login">Log in with Deriv</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
-const TABS=[['dash','Dashboard'],['builder','Bot builder'],['robots','Trading robots'],['live','Live analysis'],['lab','Analysis lab'],['risk','Risk calculator'],['tv','Trading view'],['mt','Manual trader'],['ct','Copy trading']];
+const TABS=[['dash','Dashboard'],['builder','Bot builder'],['ai','Signal AI'],['robots','Trading robots'],['live','Live analysis'],['lab','Analysis lab'],['risk','Risk calculator'],['tv','Trading view'],['mt','Manual trader'],['ct','Copy trading']];
 TABS.forEach(([k,n])=>{const b=document.createElement('button');b.className='tab';b.role='tab';b.textContent=n;b.dataset.k=k;b.onclick=()=>show(k);$('tabs').append(b)});
 function show(k){
   if(k==='ext'&&false)return;
@@ -408,7 +429,7 @@ function drawRisk(){
 
 // robots
 // live analysis v2
-const MK=[['R_10','Volatility 10',3],['R_25','Volatility 25',3],['R_50','Volatility 50',4],['R_75','Volatility 75',4],['R_100','Volatility 100',2],['1HZ10V','Volatility 10 (1s)',2],['1HZ25V','Volatility 25 (1s)',2],['1HZ50V','Volatility 50 (1s)',2],['1HZ75V','Volatility 75 (1s)',2],['1HZ100V','Volatility 100 (1s)',2]];
+const MK=[['R_10','Volatility 10',3],['R_25','Volatility 25',3],['R_50','Volatility 50',4],['R_75','Volatility 75',4],['R_100','Volatility 100',2],['1HZ10V','Volatility 10 (1s)',2],['1HZ15V','Volatility 15 (1s)',3],['1HZ25V','Volatility 25 (1s)',2],['1HZ30V','Volatility 30 (1s)',3],['1HZ50V','Volatility 50 (1s)',2],['1HZ75V','Volatility 75 (1s)',2],['1HZ90V','Volatility 90 (1s)',3],['1HZ100V','Volatility 100 (1s)',2]];
 const MS={};
 MK.forEach(m=>{MS[m[0]]={p:0,t:[]}});
 MK.forEach(m=>$('la-sym').add(new Option(m[1],m[0],false,m[0]==='R_100')));
@@ -982,7 +1003,7 @@ function xmlLoad(text,name){
   if(!def)return xErr('No trade definition block found. Is this a Deriv Bot or Binary Bot file?');
   const fld=(r,n)=>{const f=[...r.getElementsByTagName('field')].find(x=>x.getAttribute('name')===n);return f?f.textContent:null};
   const sym=fld(def,'SYMBOL_LIST'),mk=MK.find(m=>m[0]===sym);
-  if(!mk)return xErr('Market "'+sym+'" is not supported yet. This version supports the 10 Volatility indices.');
+  if(!mk)return xErr('Market "'+sym+'" is not supported yet. This version supports the 13 Volatility indices.');
   const opts=blocks.find(b=>/^trade_?definition_tradeoptions$|^tradeOptions$/i.test(ty(b)));
   if(!opts)return xErr('No trade options block found.');
   const top=(t,n)=>{const b=blocks.find(x=>ty(x)===t);return b?xStmt(b,n):null};
@@ -2043,5 +2064,135 @@ function themeClick(el){
 </script>
 <style>@media (min-width:701px){#mt-digs.mt-digs{max-width:680px;width:100%;margin-inline:auto}}</style>
 <style>@media (max-width:700px){#foot{height:auto!important;min-height:48px;padding:6px!important}#foot #safe{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;margin:0;width:100%;min-width:0}#foot #stopall{flex:none}#foot #safe input{width:54px;min-width:0}body{padding-bottom:96px}}</style>
+<style>
+.sai{max-width:720px;margin:0 auto;background:#05080b;color:#dff;border:2px solid #22d3ee;border-radius:16px;box-shadow:0 0 24px #22d3ee66;padding:18px}
+.sai h2{margin:0 0 4px;color:#22d3ee;text-align:center}.sai h3{margin:6px 0;text-align:center;font-size:17px}
+.sai [hidden]{display:none}
+.sai-sub,.sai-note{font-size:13px;color:#8fb3bd;text-align:center}
+.sai-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sai-form label{display:grid;gap:4px;font-size:13px;color:#8fb3bd;min-width:0}
+.sai select,.sai input{width:100%;min-width:0;background:#0b141a;color:#e8ffff;border:1px solid #1d4a55}
+.sai-tick{text-align:center;margin:14px 0}.sai-tick small{display:block;color:#8fb3bd}.sai-tick b{font-size:24px;font-variant-numeric:tabular-nums}
+.sai-btn{display:block;width:100%;padding:12px;background:#22d3ee;border-color:#22d3ee;color:#022}
+.sai-stop{background:#e5484d;border-color:#e5484d;color:#fff}
+.sai-alt{background:none;color:#22d3ee}
+.sai-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sai-bar{height:6px;background:#0f2830;border-radius:9px;overflow:hidden;margin:8px 0}.sai-bar i{display:block;height:100%;width:0;background:#22d3ee;transition:width .2s}
+#sai-log{height:300px;overflow-y:auto;background:#000;border:1px solid #123b25;border-radius:10px;padding:10px;margin-bottom:10px;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:#3ddc84;white-space:pre-wrap;overflow-wrap:anywhere}
+.sai-tbl{overflow-x:auto}.sai table{width:100%;border-collapse:collapse;font-size:14px}.sai th,.sai td{padding:7px 6px;border-bottom:1px solid #15333c;text-align:left}
+.sai tbody tr:first-child{background:#0d2b33}
+.sai-best{border:1px solid #1d4a55;border-radius:12px;padding:12px;margin:14px 0;font-size:14px}.sai-best b.t{font-size:19px;color:#22d3ee;display:block}.sai-best ul{margin:8px 0 0;padding-left:18px;line-height:1.7}
+</style>
+<script>
+(()=>{
+const URL_='wss://api.derivws.com/trading/v1/options/ws/public';
+const CON=[1,2,3,4,5,6].map(b=>['OVER',b]).concat([3,4,5,6,7,8].map(b=>['UNDER',b]));
+const W={history:.2,momentum:.2,transition:.25,pattern:.2,streak:.15},PRIOR=20;
+const LABEL={history:'Whole window',momentum:'Last 50 ticks',transition:'After the current digit',pattern:'After the current digit pattern',streak:'After a streak like this'};
+const nm=r=>(r.type==='OVER'?'Over ':'Under ')+r.bar;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+/* one contract on one market: d = digits, oldest first */
+function analyse(d,type,bar){
+  const n=d.length,c=(type==='OVER'?9-bar:bar)/10,win=d.map(x=>type==='OVER'?x>bar:x<bar);
+  const est=(h,m)=>{const p=(h+PRIOR*c)/(m+PRIOR);return{rate:m?h/m:c,n:m,z:clamp((p-c)/Math.sqrt(c*(1-c)/(m+PRIOR)),-3,3)}};
+  const after=match=>{let h=0,m=0;for(let i=1;i<n;i++)if(match(i)){m++;if(win[i])h++}return est(h,m)};
+  const part={};
+  part.history=est(win.filter(Boolean).length,n);
+  const rec=win.slice(-50);part.momentum=est(rec.filter(Boolean).length,rec.length);
+  part.transition=after(i=>d[i-1]===d[n-1]);
+  let len=3;part.pattern=after(i=>i>=3&&d[i-1]===d[n-1]&&d[i-2]===d[n-2]&&d[i-3]===d[n-3]);
+  if(part.pattern.n<10){len=2;part.pattern=after(i=>i>=2&&d[i-1]===d[n-1]&&d[i-2]===d[n-2])}
+  part.pattern.len=len;
+  const side=win[n-1];let run=0;while(run<n&&win[n-1-run]===side)run++;
+  const L=Math.min(run,6),same=new Array(n).fill(0);
+  for(let i=0;i<n;i++)same[i]=win[i]===side?(i?same[i-1]:0)+1:0;
+  part.streak=after(i=>same[i-1]>=L);part.streak.run=run;part.streak.side=side;part.streak.L=L;
+  const size=Math.floor(n/6),rates=[0,1,2,3,4,5].map(k=>win.slice(n-size*(6-k),n-size*(5-k)).filter(Boolean).length/size);
+  const mean=rates.reduce((a,b)=>a+b)/6,sd=Math.sqrt(rates.reduce((a,b)=>a+(b-mean)**2,0)/5);
+  const wobble=sd/Math.sqrt(c*(1-c)/size),stab=wobble>1.5?1.5/wobble:1;
+  const z=Object.keys(W).reduce((a,k)=>a+W[k]*part[k].z,0);
+  return{type,bar,c,n,part,wobble,stab,score:clamp(Math.round(50+14*z*stab),1,95),last:d.slice(-10)};
+}
+function entropy(d){const t=d.slice(-200),f=Array(10).fill(0);t.forEach(x=>f[x]++);return -f.reduce((a,v)=>v?a+v/t.length*Math.log2(v/t.length):a,0)/Math.log2(10)*100}
+window.signalAI={analyse,entropy,contracts:CON};
+
+MK.forEach(m=>$('sai-watch').add(new Option(m[1],m[0])));
+let job=null,best=null,doneAt=0;
+const view=v=>['setup','scan','result'].forEach(k=>$('sai-'+k).hidden=k!==v);
+const log=t=>{const e=$('sai-log');e.textContent+=t+'\n';e.scrollTop=e.scrollHeight};
+const stamp=()=>new Date().toTimeString().slice(0,8);
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+/* own connection, so the live charts keep their 1000-tick buffers */
+function open(j){
+  if(j.ws&&j.ws.readyState===1)return Promise.resolve(j.ws);
+  return new Promise((ok,no)=>{const ws=j.ws=new WebSocket(URL_),t=setTimeout(()=>{ws.close();no(Error('no connection to Deriv'))},8000);
+    ws.onopen=()=>{clearTimeout(t);ok(ws)};ws.onclose=()=>{clearTimeout(t);no(Error('connection closed'));if(j.wait)j.wait.no(Error('connection closed'))}});
+}
+async function history(j,sym,count){
+  const ws=await open(j),id=++j.req;
+  return new Promise((ok,no)=>{const t=setTimeout(()=>no(Error('no reply')),10000);
+    j.wait={no:e=>{clearTimeout(t);no(e)}};
+    ws.onmessage=ev=>{let r;try{r=JSON.parse(ev.data)}catch(e){return}
+      if(r.req_id!==id)return;clearTimeout(t);j.wait=null;
+      if(r.error||!r.history)return no(Error(r.error?r.error.message:'no history'));
+      const pip=r.pip_size||MK.find(m=>m[0]===sym)[2];ok(r.history.prices.map(x=>+Number(x).toFixed(pip).slice(-1)))};
+    ws.send(JSON.stringify({ticks_history:sym,count,end:'latest',style:'ticks',req_id:id}))});
+}
+function stop(){if(!job)return;const j=job;job=null;if(j.ws)j.ws.close();view('setup')}
+async function start(){
+  stop();
+  const j=job={req:0},count=+$('sai-ticks').value,min=clamp(+$('sai-min').value||60,50,90),watch=$('sai-watch').value;
+  $('sai-min').value=min;
+  const list=MK.filter(m=>!watch||m[0]===watch);
+  $('sai-log').textContent='';best=null;view('scan');
+  for(let pass=1;job===j;pass++){
+    $('sai-pass').textContent='Pass '+pass;const rows=[];
+    log('['+stamp()+'] Pass '+pass+': '+list.length+' market'+(list.length>1?'s':'')+', '+count+' ticks each, minimum score '+min);
+    for(let i=0;i<list.length;i++){
+      const m=list[i];$('sai-prog').style.width=i/list.length*100+'%';
+      let d;try{d=await history(j,m[0],count)}catch(e){if(job!==j)return;log(m[1]+': skipped ('+e.message+')');continue}
+      if(job!==j)return;
+      if(d.length<300){log(m[1]+': skipped, only '+d.length+' ticks');continue}
+      const res=CON.map(([t,b])=>Object.assign(analyse(d,t,b),{m:m[1]})).sort((a,b)=>b.score-a.score);
+      rows.push(res[0]);
+      log(m[1]+': read '+d.length+' ticks\n  checked '+CON.length+' contracts: transitions, patterns, momentum, streaks, stability\n  entropy '+entropy(d).toFixed(1)+'% of maximum · best here '+nm(res[0])+', score '+res[0].score);
+      await pause(120);if(job!==j)return;
+    }
+    $('sai-prog').style.width='100%';
+    rows.sort((a,b)=>b.score-a.score);
+    if(rows.length&&rows[0].score>=min){log('Ranking '+rows.length+' markets. Done.');return finish(rows)}
+    log(rows.length?'Highest score '+rows[0].score+' is below '+min+'. Scanning again in 5 seconds.':'No data this pass. Trying again in 5 seconds.');
+    await pause(5000);
+  }
+}
+function finish(rows){
+  const j=job;job=null;if(j.ws)j.ws.close();
+  best=rows[0];doneAt=Date.now();
+  $('sai-rows').innerHTML=rows.slice(0,5).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+r.m+'</td><td>'+nm(r)+'</td><td>'+r.score+'</td><td>'+r.c*100+'%</td></tr>').join('');
+  const b=best,pc=x=>(x*100).toFixed(1)+'%',P=b.part,S=P.streak;
+  const side=Object.keys(W).sort((x,y)=>P[y].z-P[x].z);
+  const line=k=>LABEL[k]+': '+nm(b)+' won '+pc(P[k].rate)+' of '+P[k].n+' cases';
+  const why=side.filter(k=>k!=='streak'&&P[k].z>0.3).map(line);
+  why.push('Current streak: '+S.run+' tick'+(S.run>1?'s':'')+' in a row '+(S.side?'for':'against')+' '+nm(b)+'. Next tick won '+pc(S.rate)+' of '+S.n+' similar cases');
+  side.filter(k=>k!=='streak'&&P[k].z<-0.3).forEach(k=>why.push('Against it. '+line(k)));
+  why.push(b.stab<1?'Unstable: the win rate swung more than usual across the window, so the score was lowered':'Stable: the win rate stayed within its usual swing across the window');
+  $('sai-best').innerHTML='<b class="t">Best opportunity: '+b.m+', '+nm(b)+'</b>Signal score '+b.score+' · true chance '+b.c*100+'%<br>Last 10 digits: '+b.last.join(', ')+'<ul>'+why.map(x=>'<li>'+x+'</li>').join('')+'</ul>';
+  age();view('result');
+}
+function age(){const s=Math.round((Date.now()-doneAt)/1000);$('sai-age').textContent='Scanned '+(s<60?s+' seconds':Math.floor(s/60)+' minutes')+' ago'+(s>60?'. Scan again for current ticks.':'')}
+setInterval(()=>{
+  if($('p-ai').classList.contains('hide'))return;
+  if(!$('sai-result').hidden)return age();
+  const k=$('sai-watch').value||'R_100',m=MK.find(x=>x[0]===k),s=MS[k],t=s.t.at(-1);
+  $('sai-tickname').textContent='Latest tick · '+m[1];
+  $('sai-tickv').textContent=s.live&&t?t.p.toFixed(s.dec||m[2])+' · digit '+t.d:'waiting';
+},500);
+$('sai-go').onclick=start;$('sai-again').onclick=start;$('sai-stop').onclick=stop;
+$('sai-load').onclick=()=>{
+  loadBot({type:best.type,name:(best.type==='OVER'?'Digit over ':'Digit under ')+best.bar,sym:best.m,bar:best.bar,stake:1,mul:1,tp:5,sl:10,cond:'always',src:'Signal AI'});
+  show('builder');
+};
+})();
+</script>
 </body>
 </html>
