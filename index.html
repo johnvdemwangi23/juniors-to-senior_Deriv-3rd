@@ -1258,7 +1258,15 @@ const ask=(ws,msg,done,ms=15000)=>new Promise((ok,no)=>{const id=++seq,order=!!(
   ws.addEventListener('message',on);ws.addEventListener('close',cl);ws.send(JSON.stringify(Object.assign({req_id:id},msg)))});
 window.derivAsk=ask;
 // stake trades are bought in one round trip; payout trades still need a price first
+window.stakeFor=async(ws,q)=>{
+  if(q.basis!=='payout')return q;
+  const probe=Object.assign({},q,{basis:'stake',amount:Math.max(1,Math.round(q.amount*50)/100)});
+  const p=(await ask(ws,probe)).proposal,ratio=Number(p.payout)/Number(p.ask_price);
+  if(!(ratio>0))throw Error('Deriv did not send a payout');
+  return Object.assign({},q,{basis:'stake',amount:Math.round(q.amount/ratio*100)/100});
+};
 window.derivBuy=async(ws,q,cap=maxStake())=>{
+  q=await stakeFor(ws,q);
   if(q.basis==='stake'){
     if(!(q.amount<=cap))throw Error('stake is above the '+cap+' safety cap');
     const {proposal,...parameters}=q;
@@ -1357,10 +1365,22 @@ const draw=()=>{
   const row=k=>{const a=list.find(x=>(x.account_type||x.type)===k),on=MODE===k;if(k==='real'&&!a)return'';
     const v=on?(bal==='-'?'Loading…':bal):money(a),name=k==='real'?'Real account':'Demo account';
     return `<div class="${k}${on?' on':''}" role="button" tabindex="0" data-m="${k}"><small>${name}</small><b>${v}</b></div>`};
-  const html=row('real')+row('demo')+(bal==='-'?'<button data-a="retry">Try again</button>':'')+settingsHtml()+'<button data-a="out">Log out</button>';
+  const html=row('real')+row('demo')+(bal==='-'?'<button data-a="retry">Try again</button>':'')+(MODE==='demo'&&bal!=='-'?'<button data-a="reset">Reset demo balance</button>':'')+(typeof settingsHtml==='function'?settingsHtml():'')+'<button data-a="out">Log out</button>';
   if(html!==seen)am.innerHTML=seen=html;
 };
-am.onclick=e=>{const m=e.target.closest('[data-m]');if(m&&m.dataset.m!==MODE)return askMode(m.dataset.m);const a=e.target.dataset.a;if(a==='set'||e.target.dataset.theme){e.stopPropagation();themeClick(e.target);return draw()}if(a==='out')dLogout();if(a==='retry')loadAccounts()};
+let resetting=false;
+async function resetDemo(){
+  const id=$('d-sel').value;
+  if(resetting||MODE!=='demo'||!id||!confirm('Reset your Deriv demo balance to 10,000 USD?'))return;
+  resetting=true;
+  try{
+    await dapi('/trading/v1/options/accounts/'+encodeURIComponent(id)+'/reset-demo-balance','POST');
+    if(DW&&DW.readyState===1)DW.send(JSON.stringify({balance:1}));
+    alert('Demo balance reset.');
+  }catch(x){alert('Could not reset the demo balance: '+x.message)}
+  resetting=false;
+}
+am.onclick=e=>{const m=e.target.closest('[data-m]');if(m&&m.dataset.m!==MODE)return askMode(m.dataset.m);const a=e.target.dataset.a;if(a==='set'||e.target.dataset.theme){e.stopPropagation();themeClick(e.target);return draw()}if(a==='reset'){e.stopPropagation();return resetDemo()}if(a==='out')dLogout();if(a==='retry')loadAccounts()};
 setInterval(draw,1000);draw();
 // if the balance did not load after login, try again by itself
 let tries=0;setInterval(()=>{if(tok()&&$('d-bal').textContent==='-'&&tries<3){tries++;loadAccounts()}},8000);
@@ -1591,7 +1611,7 @@ async function refresh(){
   if(asking||$('p-mt').classList.contains('hide')||!tok()||!DW||DW.readyState!==1||!MS[MT.sym].live)return;
   asking=true;
   for(const b of buttons()){const q=request(b.dataset.t),k=JSON.stringify(q),c=cache.get(k);if(c&&Date.now()-c.at<5000)continue;
-    try{const p=(await derivAsk(DW,q,null,8000)).proposal;cache.set(k,{at:Date.now(),pay:Number(p.payout),cost:Number(p.ask_price)})}
+    try{const p=(await derivAsk(DW,await stakeFor(DW,q),null,8000)).proposal;cache.set(k,{at:Date.now(),pay:Number(p.payout),cost:Number(p.ask_price)})}
     catch(e){cache.set(k,{at:Date.now(),err:e.message})}}
   asking=false;show();
 }
@@ -2020,5 +2040,7 @@ function themeClick(el){
     ws.setTheme(Blockly.Theme.defineTheme('jhpick'+(++themeNo),{base:Blockly.Themes.Classic,componentStyles:{workspaceBackgroundColour:v('--bg'),flyoutBackgroundColour:v('--panel'),flyoutOpacity:1,scrollbarColour:v('--line')}}))}
 }
 </script>
+<style>@media (min-width:701px){#mt-digs.mt-digs{max-width:680px;width:100%;margin-inline:auto}}</style>
+<style>@media (max-width:700px){#foot{height:auto!important;min-height:48px;padding:6px!important}#foot #safe{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;margin:0;width:100%;min-width:0}#foot #stopall{flex:none}#foot #safe input{width:54px;min-width:0}body{padding-bottom:96px}}</style>
 </body>
 </html>
