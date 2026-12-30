@@ -1365,19 +1365,20 @@ const draw=()=>{
   const row=k=>{const a=list.find(x=>(x.account_type||x.type)===k),on=MODE===k;if(k==='real'&&!a)return'';
     const v=on?(bal==='-'?'Loading…':bal):money(a),name=k==='real'?'Real account':'Demo account';
     return `<div class="${k}${on?' on':''}" role="button" tabindex="0" data-m="${k}"><small>${name}</small><b>${v}</b></div>`};
-  const html=row('real')+row('demo')+(bal==='-'?'<button data-a="retry">Try again</button>':'')+(MODE==='demo'&&bal!=='-'?'<button data-a="reset">Reset demo balance</button>':'')+(typeof settingsHtml==='function'?settingsHtml():'')+'<button data-a="out">Log out</button>';
+  const html=row('real')+row('demo')+(bal==='-'?'<button data-a="retry">Try again</button>':'')+(MODE==='demo'&&bal!=='-'?'<button data-a="reset">'+(note||'Reset demo balance')+'</button>':'')+(typeof settingsHtml==='function'?settingsHtml():'')+'<button data-a="out">Log out</button>';
   if(html!==seen)am.innerHTML=seen=html;
 };
-let resetting=false;
+let resetting=false,note='';
+const say=(t,ms)=>{note=t;draw();if(ms)setTimeout(()=>{if(note===t){note='';draw()}},ms)};
 async function resetDemo(){
   const id=$('d-sel').value;
-  if(resetting||MODE!=='demo'||!id||!confirm('Reset your Deriv demo balance to 10,000 USD?'))return;
-  resetting=true;
+  if(resetting||MODE!=='demo'||!id)return;
+  resetting=true;say('Resetting…');
   try{
     await dapi('/trading/v1/options/accounts/'+encodeURIComponent(id)+'/reset-demo-balance','POST');
     if(DW&&DW.readyState===1)DW.send(JSON.stringify({balance:1}));
-    alert('Demo balance reset.');
-  }catch(x){alert('Could not reset the demo balance: '+x.message)}
+    say('Demo balance reset ✓',3000);
+  }catch(x){console.warn(x);say('Reset failed. Tap to try again.',6000)}
   resetting=false;
 }
 am.onclick=e=>{const m=e.target.closest('[data-m]');if(m&&m.dataset.m!==MODE)return askMode(m.dataset.m);const a=e.target.dataset.a;if(a==='set'||e.target.dataset.theme){e.stopPropagation();themeClick(e.target);return draw()}if(a==='reset'){e.stopPropagation();return resetDemo()}if(a==='out')dLogout();if(a==='retry')loadAccounts()};
