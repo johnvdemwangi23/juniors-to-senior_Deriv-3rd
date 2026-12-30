@@ -356,8 +356,22 @@ function sum(){$('bal').textContent=bal.toFixed(2);$('pl').textContent=pl.toFixe
 let totStake=0;
 function resetSum(){totStake=0;$('bp-j').innerHTML='';bal=1000;pl=0;runs=0;won=0;lost=0;$('log').innerHTML='';sum()}
 function describe(b){return b.name+' · '+b.sym+' · stake '+b.stake+' · TP '+b.tp+' · SL '+b.sl}
-function loadBot(b){
-  X.active=false;if(X.running)xStop('Bot stopped');if(running)stopRun('Bot stopped');bot=b;ACT.src=b.src||'Quick strategy';
+// every strategy (imported file, My bots, builder shortcuts) is rebuilt from checked values before use
+function cleanBot(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('it is not a strategy.');
+  const text=(v,d)=>(typeof v==='string'?v.replace(/[<>&"'`\\]/g,'').trim().slice(0,60):'')||d;
+  const num=(k,d,ok)=>{const v=raw[k];if(v===undefined||v===null||v==='')return d;const n=Number(v);if(!Number.isFinite(n)||!ok(n))throw Error('"'+k+'" is not a valid number.');return n};
+  if(!['EVENODD','OVER','UNDER','MATCH','DIFF'].includes(raw.type))throw Error('the strategy type is not supported.');
+  const m=MK.find(x=>x[1]===raw.sym||x[0]===raw.sym);if(!m)throw Error('the market is not supported.');
+  const b={type:raw.type,sym:m[1],name:text(raw.name,'Strategy'),src:text(raw.src,''),cond:['always','even','odd'].includes(raw.cond)?raw.cond:'always',
+    bar:num('bar',4,n=>Number.isInteger(n)&&n>=0&&n<=9),stake:num('stake',1,n=>n>0),mul:num('mul',1,n=>n>0),tp:num('tp',10,n=>n>=0),sl:num('sl',20,n=>n>=0)};
+  if('fixed' in raw)b.fixed=raw.fixed===true;
+  if('side' in raw)b.side=raw.side===true;
+  return b;
+}
+function loadBot(raw){
+  let b;try{b=cleanBot(raw)}catch(err){$('qs').close();return xErr('Strategy not loaded: '+err.message)}
+  $('xml-msg').classList.add('hide');X.active=false;if(X.running)xStop('Bot stopped');if(running)stopRun('Bot stopped');bot=b;ACT.src=b.src||'Quick strategy';
   $('qs').close();renderActive();
 }
 $('q-load').onclick=()=>{
@@ -368,7 +382,8 @@ $('file').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   const r=new FileReader();r.onload=()=>{
     if(/^\s*</.test(r.result)){e.target.value='';return xmlLoad(r.result,f.name)}
-    try{const j=JSON.parse(r.result);j.name=j.name||f.name;loadBot(Object.assign({type:'EVENODD',sym:'Volatility 100',bar:4,stake:1,mul:2,tp:10,sl:20},j))}
+    e.target.value='';
+    try{const j=JSON.parse(r.result);if(!j||typeof j!=='object'||Array.isArray(j))return xErr('Strategy not loaded: it is not a strategy.');j.name=j.name||f.name;loadBot(Object.assign({type:'EVENODD',sym:'Volatility 100',bar:4,stake:1,mul:2,tp:10,sl:20},j))}
     catch(err){toast('Only JSON strategy files can be read in this demo. XML bot files need a Blockly parser, which is added with the Bot builder.')}
   };r.readAsText(f);
 };
@@ -392,7 +407,7 @@ function step(){
   else{win=d!==b.bar;pay=.09}
   const p=win?stake*Math.max(pay,.01):-stake;
   bal+=p;pl+=p;runs++;win?won++:lost++;
-  entry((b.type==='EVENODD'?((b.fixed?b.side:evenSide)?'Even':'Odd'):b.name)+' → '+d+' (stake '+stake.toFixed(2)+')',win?'w':'l',(p>=0?'+':'')+p.toFixed(2));
+  entry((b.type==='EVENODD'?((b.fixed?b.side:evenSide)?'Even':'Odd'):esc(b.name))+' → '+d+' (stake '+stake.toFixed(2)+')',win?'w':'l',(p>=0?'+':'')+p.toFixed(2));
   if(win)stake=b.stake;else{stake=stake*b.mul;if(b.type==='EVENODD'&&!b.fixed)evenSide=!evenSide}
   sum();
   if(pl>=b.tp){stopRun('Take profit reached')}else if(pl<=-b.sl||stake>bal){stopRun('Stop loss reached')}
@@ -1061,7 +1076,7 @@ function renderActive(){
     <p class="mute" style="font-size:13px;margin:10px 0 0">Paper trades on live ticks. Payouts are estimated, and read_details positions are approximate.</p>`;
   }else if(bot){
     h=`<div class="bl-lh"><h3>Active bot</h3><span id="ab-status" class="pill">Idle</span></div><div class="ab-name">${esc(bot.name||'Strategy')} <span class="tag">${esc(ACT.src||'Strategy')}</span></div>
-    <div class="xgrid"><div><small>Market</small>${esc(bot.sym)}</div><div><small>Stake</small>${bot.stake}</div><div><small>Take profit</small>${bot.tp}</div><div><small>Stop loss</small>${bot.sl}</div></div>
+    <div class="xgrid"><div><small>Market</small>${esc(bot.sym)}</div><div><small>Stake</small>${esc(bot.stake)}</div><div><small>Take profit</small>${esc(bot.tp)}</div><div><small>Stop loss</small>${esc(bot.sl)}</div></div>
     <div class="ab-row"><input id="ab-save-name" placeholder="Name to save" aria-label="Name to save" style="flex:1;min-width:120px"><button onclick="saveStrat()">Save to My bots</button></div>
     <div class="ab-row">${run}<button onclick="abEdit()">Edit in builder</button><button onclick="abRemove()">Remove</button></div>`;
   }else h='<div class="bl-lh"><h3>Active bot</h3></div><p class="mute" style="margin:0">No bot loaded yet. Pick a source above, drop an XML file, or load a bot from My bots.</p>';
@@ -1307,7 +1322,7 @@ step=async function(){
   if(!ws||ws.readyState!==1||!ws.url.includes('/ws/'+MODE))return stopRun('Stopped: account is not connected');
   if(stake>maxStake())return stopRun('Stopped: stake is above your max stake of '+maxStake());
   const even=b.fixed?b.side:evenSide;
-  const type=b.type==='EVENODD'?(even?'DIGITEVEN':'DIGITODD'):{OVER:'DIGITOVER',UNDER:'DIGITUNDER',DIFF:'DIGITDIFF'}[b.type];
+  const type=b.type==='EVENODD'?(even?'DIGITEVEN':'DIGITODD'):{OVER:'DIGITOVER',UNDER:'DIGITUNDER',DIFF:'DIGITDIFF',MATCH:'DIGITDIFF'}[b.type];
   const m=MK.find(x=>x[1]===b.sym);
   if(!type||!m)return stopRun('Stopped: this bot cannot place demo orders');
   const amount=Math.round(stake*100)/100,mine=sess,label=(b.type==='EVENODD'?(even?'Even':'Odd'):b.name);
@@ -1319,7 +1334,7 @@ step=async function(){
     const c=(await ask(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,30000)).proposal_open_contract;
     const gain=Number(c.profit),win=gain>0;
     totStake+=amount;pl+=gain;runs++;win?won++:lost++;
-    entry(MODE.toUpperCase()+' '+label+' #'+id+' (stake '+amount.toFixed(2)+')',win?'w':'l',(win?'+':'')+gain.toFixed(2));
+    entry(MODE.toUpperCase()+' '+esc(label)+' #'+id+' (stake '+amount.toFixed(2)+')',win?'w':'l',(win?'+':'')+gain.toFixed(2));
     if(mine===sess){if(win)stake=b.stake;else{stake=stake*b.mul;if(b.type==='EVENODD'&&!b.fixed)evenSide=!evenSide}}
     sum();
     if(running&&mine===sess){if(pl>=b.tp)stopRun('Take profit reached');else if(pl<=-b.sl)stopRun('Stop loss reached')}
@@ -2194,5 +2209,6 @@ $('sai-load').onclick=()=>{
 };
 })();
 </script>
+<style>@media (min-width:701px){#mt-digs.mt-digs{max-width:540px}}</style>
 </body>
 </html>
