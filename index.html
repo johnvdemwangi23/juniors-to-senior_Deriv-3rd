@@ -2210,5 +2210,20 @@ $('sai-load').onclick=()=>{
 })();
 </script>
 <style>@media (min-width:701px){#mt-digs.mt-digs{max-width:540px}}</style>
+<script>
+(()=>{
+// multiplier choices differ by market: show only the ones Deriv accepts
+const list={},asked={};
+function ask(sym){if(list[sym]||!window.derivAsk||!DW||DW.readyState!==1||asked[sym]>Date.now()-10000)return;asked[sym]=Date.now();
+  derivAsk(DW,{contracts_for:sym}).then(r=>{const c=((r.contracts_for&&r.contracts_for.available)||[]).find(x=>x.contract_type==='MULTUP'&&x.multiplier_range);
+    if(c)list[sym]=c.multiplier_range.map(Number);fit()}).catch(()=>{})}
+function fit(){
+  if(MT.type!=='MU')return;const v=list[MT.sym],sel=$('mt-params').querySelector('select[data-f="mult"]');if(!v||!sel)return;
+  if([...sel.options].map(o=>+o.value).join()!==v.join())sel.innerHTML=v.map(n=>'<option value="'+n+'">'+n+'</option>').join('');
+  if(!v.includes(+MT.prm.mult)){MT.prm.mult=v[0];sel.value=v[0];mtDraw()}else if(+sel.value!==+MT.prm.mult)sel.value=MT.prm.mult;
+}
+setInterval(()=>{if(MT.type==='MU'){ask(MT.sym);fit()}},300);
+})();
+</script>
 </body>
 </html>
