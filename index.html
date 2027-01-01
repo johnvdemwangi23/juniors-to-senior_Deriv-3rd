@@ -209,7 +209,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <label>Purchase<select id="bb-buy"><option value="EVEN">Even</option><option value="ODD">Odd</option><option value="OVER">Over prediction</option><option value="UNDER">Under prediction</option><option value="DIFF">Differs from prediction</option></select></label>
 <label>Only when<select id="bb-cond"><option value="always">Every tick</option><option value="even">Last digit was even</option><option value="odd">Last digit was odd</option></select></label></div></div>
 <div class="blk" id="blk-sell"><h4>3. Sell conditions (optional)</h4><div class="brow">
-<label>Take profit<input id="bb-tp" type="number" value="10"></label><label>Stop loss<input id="bb-sl" type="number" value="20"></label></div></div>
+<label>Take profit<input id="bb-tp" type="number" value="" placeholder="No limit"></label><label>Stop loss<input id="bb-sl" type="number" value="" placeholder="No limit"></label></div></div>
 <div class="blk" id="blk-restart"><h4>4. Restart trading conditions</h4><div class="brow">
 <label>Stake multiplier after a loss<input id="bb-mul" type="number" step="0.1" min="1" value="2"></label><label>After a win<span>Back to base stake</span></label></div></div>
 </div></div>
@@ -326,8 +326,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <label>Barrier digit<input id="q-bar" type="number" min="0" max="9" value="4"></label>
     <label>Stake<input id="q-stake" type="number" min="1" value="1"></label>
     <label>Multiplier after loss<input id="q-mul" type="number" step="0.1" min="1" value="2"></label>
-    <label>Take profit<input id="q-tp" type="number" value="10"></label>
-    <label>Stop loss<input id="q-sl" type="number" value="20"></label>
+    <label>Take profit<input id="q-tp" type="number" value="" placeholder="No limit"></label>
+    <label>Stop loss<input id="q-sl" type="number" value="" placeholder="No limit"></label>
   </div>
   <div class="act"><button onclick="$('qs').close()">Cancel</button><button class="primary" id="q-load">Load strategy</button></div>
 </dialog>
@@ -355,7 +355,7 @@ function sum(){$('bal').textContent=bal.toFixed(2);$('pl').textContent=pl.toFixe
   if($('b-runs')){$('b-runs').textContent=runs;$('b-won').textContent=won;$('b-lost').textContent=lost;$('b-pl').textContent=pl.toFixed(2);$('b-stake').textContent=(totStake||0).toFixed(2)}}
 let totStake=0;
 function resetSum(){totStake=0;$('bp-j').innerHTML='';bal=1000;pl=0;runs=0;won=0;lost=0;$('log').innerHTML='';sum()}
-function describe(b){return b.name+' · '+b.sym+' · stake '+b.stake+' · TP '+b.tp+' · SL '+b.sl}
+function describe(b){return b.name+' · '+b.sym+' · stake '+b.stake+' · TP '+(b.tp||'none')+' · SL '+(b.sl||'none')}
 // every strategy (imported file, My bots, builder shortcuts) is rebuilt from checked values before use
 function cleanBot(raw){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('it is not a strategy.');
@@ -364,7 +364,7 @@ function cleanBot(raw){
   if(!['EVENODD','OVER','UNDER','MATCH','DIFF'].includes(raw.type))throw Error('the strategy type is not supported.');
   const m=MK.find(x=>x[1]===raw.sym||x[0]===raw.sym);if(!m)throw Error('the market is not supported.');
   const b={type:raw.type,sym:m[1],name:text(raw.name,'Strategy'),src:text(raw.src,''),cond:['always','even','odd'].includes(raw.cond)?raw.cond:'always',
-    bar:num('bar',4,n=>Number.isInteger(n)&&n>=0&&n<=9),stake:num('stake',1,n=>n>0),mul:num('mul',1,n=>n>0),tp:num('tp',10,n=>n>=0),sl:num('sl',20,n=>n>=0)};
+    bar:num('bar',4,n=>Number.isInteger(n)&&n>=0&&n<=9),stake:num('stake',1,n=>n>0),mul:num('mul',1,n=>n>0),tp:num('tp',0,n=>n>=0),sl:num('sl',0,n=>n>=0)};
   if('fixed' in raw)b.fixed=raw.fixed===true;
   if('side' in raw)b.side=raw.side===true;
   return b;
@@ -383,7 +383,7 @@ $('file').onchange=e=>{
   const r=new FileReader();r.onload=()=>{
     if(/^\s*</.test(r.result)){e.target.value='';return xmlLoad(r.result,f.name)}
     e.target.value='';
-    try{const j=JSON.parse(r.result);if(!j||typeof j!=='object'||Array.isArray(j))return xErr('Strategy not loaded: it is not a strategy.');j.name=j.name||f.name;loadBot(Object.assign({type:'EVENODD',sym:'Volatility 100',bar:4,stake:1,mul:2,tp:10,sl:20},j))}
+    try{const j=JSON.parse(r.result);if(!j||typeof j!=='object'||Array.isArray(j))return xErr('Strategy not loaded: it is not a strategy.');j.name=j.name||f.name;loadBot(Object.assign({type:'EVENODD',sym:'Volatility 100',bar:4,stake:1,mul:2,tp:0,sl:0},j))}
     catch(err){toast('Only JSON strategy files can be read in this demo. XML bot files need a Blockly parser, which is added with the Bot builder.')}
   };r.readAsText(f);
 };
@@ -410,7 +410,7 @@ function step(){
   entry((b.type==='EVENODD'?((b.fixed?b.side:evenSide)?'Even':'Odd'):esc(b.name))+' → '+d+' (stake '+stake.toFixed(2)+')',win?'w':'l',(p>=0?'+':'')+p.toFixed(2));
   if(win)stake=b.stake;else{stake=stake*b.mul;if(b.type==='EVENODD'&&!b.fixed)evenSide=!evenSide}
   sum();
-  if(pl>=b.tp){stopRun('Take profit reached')}else if(pl<=-b.sl||stake>bal){stopRun('Stop loss reached')}
+  if(b.tp>0&&pl>=b.tp){stopRun('Take profit reached')}else if((b.sl>0&&pl<=-b.sl)||stake>bal){stopRun('Stop loss reached')}
 }
 function stopRun(why){running=false;clearInterval(timer);$('run').textContent='▶ RUN';$('run').classList.remove('on');$('prog').classList.remove('on');$('rstat').textContent=why||'Bot stopped'}
 $('run').onclick=()=>{
@@ -874,18 +874,18 @@ mtTypeSetup();
 
 const R=[];
 const ROBOTS=[
- {n:'Even Steady',d:'Buys Even every tick with a fixed stake and no stake increase.',risk:'Low',c:{buy:'EVEN',stake:1,bar:4,mul:1,tp:5,sl:10,cond:'always'}},
- {n:'Odd After Even',d:'Buys Odd, but only when the previous digit was even.',risk:'Low',c:{buy:'ODD',stake:1,bar:4,mul:1,tp:5,sl:10,cond:'even'}},
- {n:'Differs Slow Burn',d:'Digit differs from 4. Wins often but pays little, so one loss erases many wins.',risk:'Medium',c:{buy:'DIFF',stake:1,bar:4,mul:1,tp:3,sl:10,cond:'always'}},
- {n:'Over 2 Recovery',d:'Digit over 2 with the stake doubled after each loss.',risk:'High',c:{buy:'OVER',stake:1,bar:2,mul:2,tp:5,sl:30,cond:'always'}},
- {n:'Under 7 Recovery',d:'Digit under 7 with the stake doubled after each loss.',risk:'High',c:{buy:'UNDER',stake:1,bar:7,mul:2,tp:5,sl:30,cond:'always'}},
- {n:'Even Doubler',d:'Buys Even and doubles the stake after a loss. A losing streak grows fast.',risk:'High',c:{buy:'EVEN',stake:1,bar:4,mul:2,tp:5,sl:30,cond:'always'}}
+ {n:'Even Steady',d:'Buys Even every tick with a fixed stake and no stake increase.',risk:'Low',c:{buy:'EVEN',stake:1,bar:4,mul:1,tp:0,sl:0,cond:'always'}},
+ {n:'Odd After Even',d:'Buys Odd, but only when the previous digit was even.',risk:'Low',c:{buy:'ODD',stake:1,bar:4,mul:1,tp:0,sl:0,cond:'even'}},
+ {n:'Differs Slow Burn',d:'Digit differs from 4. Wins often but pays little, so one loss erases many wins.',risk:'Medium',c:{buy:'DIFF',stake:1,bar:4,mul:1,tp:0,sl:0,cond:'always'}},
+ {n:'Over 2 Recovery',d:'Digit over 2 with the stake doubled after each loss.',risk:'High',c:{buy:'OVER',stake:1,bar:2,mul:2,tp:0,sl:0,cond:'always'}},
+ {n:'Under 7 Recovery',d:'Digit under 7 with the stake doubled after each loss.',risk:'High',c:{buy:'UNDER',stake:1,bar:7,mul:2,tp:0,sl:0,cond:'always'}},
+ {n:'Even Doubler',d:'Buys Even and doubles the stake after a loss. A losing streak grows fast.',risk:'High',c:{buy:'EVEN',stake:1,bar:4,mul:2,tp:0,sl:0,cond:'always'}}
 ];
 function renderRobots(){
-  $('robots').innerHTML=ROBOTS.map((r,i)=>'<div class="rc"><span class="tag '+(r.risk==='Medium'?'med':r.risk==='High'?'hi':'')+'">'+r.risk+' risk</span><h3>'+r.n+'</h3><p>'+r.d+'</p><div class="meta">Stake '+r.c.stake+' · Take profit '+r.c.tp+' · Stop loss '+r.c.sl+(r.c.mul>1?' · x'+r.c.mul+' after loss':'')+'</div><button data-i="'+i+'">Load bot</button></div>').join('');
+  $('robots').innerHTML=ROBOTS.map((r,i)=>'<div class="rc"><span class="tag '+(r.risk==='Medium'?'med':r.risk==='High'?'hi':'')+'">'+r.risk+' risk</span><h3>'+r.n+'</h3><p>'+r.d+'</p><div class="meta">Stake '+r.c.stake+' · Take profit '+(r.c.tp||'none')+' · Stop loss '+(r.c.sl||'none')+(r.c.mul>1?' · x'+r.c.mul+' after loss':'')+'</div><button data-i="'+i+'">Load bot</button></div>').join('');
   $('robots').querySelectorAll('button').forEach(b=>b.onclick=()=>{
     const c=ROBOTS[+b.dataset.i].c;
-    $('bb-buy').value=c.buy;$('bb-stake').value=c.stake;$('bb-bar').value=c.bar;$('bb-mul').value=c.mul;$('bb-tp').value=c.tp;$('bb-sl').value=c.sl;$('bb-cond').value=c.cond;
+    $('bb-buy').value=c.buy;$('bb-stake').value=c.stake;$('bb-bar').value=c.bar;$('bb-mul').value=c.mul;$('bb-tp').value=c.tp||'';$('bb-sl').value=c.sl||'';$('bb-cond').value=c.cond;
     applyBuilder();show('builder');
   });
 }
@@ -1062,7 +1062,7 @@ setInterval(abRefresh,500);
 function abRemove(){if(abOn())$('run').click();X.active=false;bot=null;$('xml-msg').classList.add('hide');renderActive()}
 function abEdit(){
   if(!bot)return;const m={EVENODD:bot.side===false?'ODD':'EVEN',OVER:'OVER',UNDER:'UNDER',MATCH:'DIFF'};
-  const set={'bb-sym':bot.sym,'bb-stake':bot.stake,'bb-bar':bot.bar,'bb-mul':bot.mul,'bb-tp':bot.tp,'bb-sl':bot.sl,'bb-cond':bot.cond||'always','bb-buy':m[bot.type]||'EVEN'};
+  const set={'bb-sym':bot.sym,'bb-stake':bot.stake,'bb-bar':bot.bar,'bb-mul':bot.mul,'bb-tp':bot.tp||'','bb-sl':bot.sl||'','bb-cond':bot.cond||'always','bb-buy':m[bot.type]||'EVEN'};
   Object.keys(set).forEach(k=>{$(k).value=set[k]});show('builder');
 }
 function renderActive(){
@@ -1071,12 +1071,12 @@ function renderActive(){
     h=`<div class="bl-lh"><h3>Active bot</h3><span id="ab-status" class="pill">Idle</span></div><div class="ab-name">${esc(X.name)} <span class="tag">XML</span></div>
     <div class="xgrid"><div><small>Market</small>${esc(X.mkname||X.sym)}</div><div><small>Trade type</small>${esc(X.tradeType||'-')}</div><div><small>Contract</small>${esc(X.contractType||'-')}</div><div><small>Blocks</small>${X.nblocks}</div></div>
     ${X.unsup.length?`<div class="xwarn">Not supported yet, skipped or read as 0: <b>${X.unsup.map(esc).join(', ')}</b></div>`:'<div class="xwarn">All blocks in this file are supported.</div>'}
-    <div class="xgrid"><label class="pl" style="margin:0">Max loss (stop)<input id="xl-loss" type="number" min="0" value="100"></label><label class="pl" style="margin:0">Max profit (optional)<input id="xl-profit" type="number" min="0" value=""></label><label class="pl" style="margin:0">Max stake per trade<input id="xl-stake" type="number" min="0" value=""></label></div>
+    <div class="xgrid"><label class="pl" style="margin:0">Max loss (stop)<input id="xl-loss" type="number" min="0" value="" placeholder="No limit"></label><label class="pl" style="margin:0">Max profit (optional)<input id="xl-profit" type="number" min="0" value=""></label><label class="pl" style="margin:0">Max stake per trade<input id="xl-stake" type="number" min="0" value=""></label></div>
     <div class="ab-row">${run}<button onclick="abRemove()">Remove</button></div>
     <p class="mute" style="font-size:13px;margin:10px 0 0">Paper trades on live ticks. Payouts are estimated, and read_details positions are approximate.</p>`;
   }else if(bot){
     h=`<div class="bl-lh"><h3>Active bot</h3><span id="ab-status" class="pill">Idle</span></div><div class="ab-name">${esc(bot.name||'Strategy')} <span class="tag">${esc(ACT.src||'Strategy')}</span></div>
-    <div class="xgrid"><div><small>Market</small>${esc(bot.sym)}</div><div><small>Stake</small>${esc(bot.stake)}</div><div><small>Take profit</small>${esc(bot.tp)}</div><div><small>Stop loss</small>${esc(bot.sl)}</div></div>
+    <div class="xgrid"><div><small>Market</small>${esc(bot.sym)}</div><div><small>Stake</small>${esc(bot.stake)}</div><div><small>Take profit</small>${esc(bot.tp||'none')}</div><div><small>Stop loss</small>${esc(bot.sl||'none')}</div></div>
     <div class="ab-row"><input id="ab-save-name" placeholder="Name to save" aria-label="Name to save" style="flex:1;min-width:120px"><button onclick="saveStrat()">Save to My bots</button></div>
     <div class="ab-row">${run}<button onclick="abEdit()">Edit in builder</button><button onclick="abRemove()">Remove</button></div>`;
   }else h='<div class="bl-lh"><h3>Active bot</h3></div><p class="mute" style="margin:0">No bot loaded yet. Pick a source above, drop an XML file, or load a bot from My bots.</p>';
@@ -1102,7 +1102,7 @@ xd.ondrop=e=>{e.preventDefault();xd.classList.remove('over');const f=e.dataTrans
 $('xml-sample').onclick=e=>{e.preventDefault();e.stopPropagation();xmlLoad(SAMPLE_XML,'Even-Odd martingale (sample).xml')};
 
 // bot builder
-const BDEF={'bb-sym':'Volatility 100','bb-stake':1,'bb-bar':4,'bb-buy':'EVEN','bb-cond':'always','bb-tp':10,'bb-sl':20,'bb-mul':2};
+const BDEF={'bb-sym':'Volatility 100','bb-stake':1,'bb-bar':4,'bb-buy':'EVEN','bb-cond':'always','bb-tp':'','bb-sl':'','bb-mul':2};
 function applyBuilder(){
   X.active=false;
   const buy=$('bb-buy').value,m={EVEN:['EVENODD',true],ODD:['EVENODD',false],OVER:['OVER'],UNDER:['UNDER'],DIFF:['MATCH']}[buy];
@@ -1164,7 +1164,7 @@ $('scan-fab').onclick=()=>{$('scan-dlg').showModal();run()};
 $('scan-run').onclick=run;
 $('scan-x').onclick=()=>$('scan-dlg').close();
 $('scan-load').onclick=()=>{
-  loadBot({type:best.type,name:(best.type==='OVER'?'Digit over ':'Digit under ')+best.bar,sym:best.m,bar:best.bar,stake:1,mul:1,tp:5,sl:10,cond:'always',src:'Scanner'});
+  loadBot({type:best.type,name:(best.type==='OVER'?'Digit over ':'Digit under ')+best.bar,sym:best.m,bar:best.bar,stake:1,mul:1,tp:0,sl:0,cond:'always',src:'Scanner'});
   $('scan-dlg').close();[...document.querySelectorAll('.tab')].find(b=>b.textContent.trim()==='Bot builder').click();
 };
 })();
@@ -1348,7 +1348,7 @@ step=async function(){
     entry(MODE.toUpperCase()+' '+esc(label)+' #'+id+' (stake '+amount.toFixed(2)+')',win?'w':'l',(win?'+':'')+gain.toFixed(2));
     if(mine===sess){if(win)stake=b.stake;else{stake=stake*b.mul;if(b.type==='EVENODD'&&!b.fixed)evenSide=!evenSide}}
     sum();
-    if(running&&mine===sess){if(pl>=b.tp)stopRun('Take profit reached');else if(pl<=-b.sl)stopRun('Stop loss reached')}
+    if(running&&mine===sess){if(b.tp>0&&pl>=b.tp)stopRun('Take profit reached');else if(b.sl>0&&pl<=-b.sl)stopRun('Stop loss reached')}
   }catch(e){
     const why=id?'Check trade #'+id+' in Deriv: '+e.message:'Stopped: '+e.message;
     stopRun(why);entry(esc(why),'','');
@@ -1924,7 +1924,7 @@ function botXml(b){
   const win=set('stake',N(b.stake));
   const loss=chain([set('stake',BL('math_arithmetic',F('OP','MULTIPLY')+V('A',get('stake'))+V('B',N(b.mul))))].concat(sw?[set('even',BL('logic_negate',V('BOOL',get('even'))))]:[]));
   const cmp=(op,n)=>BL('logic_compare',F('OP',op)+V('A',BL('total_profit'))+V('B',N(n)));
-  const after=chain([iff(BL('contract_check_result',F('CHECK_RESULT','win')),win,loss),iff(BL('logic_operation',F('OP','AND')+V('A',cmp('LT',b.tp))+V('B',cmp('GT',-b.sl))),BL('trade_again'))]);
+  const after=chain([iff(BL('contract_check_result',F('CHECK_RESULT','win')),win,loss),iff(BL('logic_operation',F('OP','AND')+V('A',cmp('LT',b.tp>0?b.tp:1e12))+V('B',cmp('GT',b.sl>0?-b.sl:-1e12))),BL('trade_again'))]);
   return program({sym:m?m[0]:'R_100',type,buys:code,stake:get('stake'),pred:b.type==='EVENODD'?undefined:b.bar,init:chain([set('stake',N(b.stake))].concat(sw?[set('even',BL('logic_boolean',F('BOOL','TRUE')))]:[])),before,after});
 }
 // accept older layouts: market blocks inside SUBMARKET, or no mutation on trade options
@@ -2245,7 +2245,7 @@ setInterval(()=>{
 },500);
 $('sai-go').onclick=start;$('sai-again').onclick=start;$('sai-stop').onclick=stop;
 $('sai-load').onclick=()=>{
-  loadBot({type:best.type,name:(best.type==='OVER'?'Digit over ':'Digit under ')+best.bar,sym:best.m,bar:best.bar,stake:1,mul:1,tp:5,sl:10,cond:'always',src:'Signal AI'});
+  loadBot({type:best.type,name:(best.type==='OVER'?'Digit over ':'Digit under ')+best.bar,sym:best.m,bar:best.bar,stake:1,mul:1,tp:0,sl:0,cond:'always',src:'Signal AI'});
   show('builder');
 };
 })();
