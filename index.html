@@ -1288,11 +1288,22 @@ const ask=(ws,msg,done,ms=15000)=>new Promise((ok,no)=>{const id=++seq,order=!!(
   if(window.fitDuration){if(msg.proposal&&msg.duration)fitDuration(msg);if(msg.parameters&&msg.parameters.duration)fitDuration(msg.parameters)}
   const end=(f,v)=>{if(order)window.inFlight--;clearTimeout(t);ws.removeEventListener('message',on);ws.removeEventListener('close',cl);f(v)};
   const on=e=>{let r;try{r=JSON.parse(e.data)}catch(x){return}if(r.req_id!==id)return;
-    if(r.error)return end(no,Error(r.error.message||'Deriv error'));if(!done||done(r))end(ok,r)};
+    if(r.error)return end(no,Error(r.error.message||'Deriv error'));if(msg.proposal_open_contract&&r.proposal_open_contract)decideDigit(r.proposal_open_contract);if(!done||done(r))end(ok,r)};
   const cl=()=>end(no,Error('Demo connection closed'));
   const t=setTimeout(()=>end(no,Error('Deriv did not answer in time')),ms);
   ws.addEventListener('message',on);ws.addEventListener('close',cl);ws.send(JSON.stringify(Object.assign({req_id:id},msg)))});
 window.derivAsk=ask;
+// a digit trade is decided by its last tick: show the result then, without waiting for "sold"
+function decideDigit(c){
+  const type=String(c.contract_type||''),ticks=c.tick_stream,n=Number(c.tick_count);
+  if(Number(c.is_sold)===1||!type.startsWith('DIGIT')||!Array.isArray(ticks)||!n||ticks.length<n)return;
+  const spot=ticks[n-1].tick_display_value,d=parseInt(String(spot??'').slice(-1),10),b=Number(c.barrier),buy=Number(c.buy_price),pay=Number(c.payout);
+  const needs=/MATCH|DIFF|OVER|UNDER/.test(type);
+  if(isNaN(d)||!(buy>0)||!(pay>0)||(needs&&(c.barrier==null||isNaN(b))))return;
+  const win={DIGITMATCH:d===b,DIGITDIFF:d!==b,DIGITOVER:d>b,DIGITUNDER:d<b,DIGITEVEN:d%2===0,DIGITODD:d%2===1}[type];
+  if(win===undefined)return;
+  Object.assign(c,{is_sold:1,profit:win?Math.round((pay-buy)*100)/100:-buy,exit_spot_display_value:spot});
+}
 // stake trades are bought in one round trip; payout trades still need a price first
 window.stakeFor=async(ws,q)=>{
   if(q.basis!=='payout')return q;
@@ -1370,7 +1381,7 @@ $('mt-buys').onclick=async e=>{
     const bought=await derivBuy(ws,q).finally(()=>{btn.style.opacity=''});id=bought.id;
     buying=false;tradeToast('open',t,sym,bought.cost,null,Date.now()-t0);
     const c=(await derivAsk(ws,{proposal_open_contract:1,contract_id:id,subscribe:1},r=>r.proposal_open_contract&&Number(r.proposal_open_contract.is_sold)===1,60000)).proposal_open_contract;
-    const g=Number(c.profit);mtLog(MODE.toUpperCase()+' '+MLB[t]+' #'+id,g>0,g);addDay(g);tradeToast('close',t,sym,g,ct.startsWith('DIGIT')?c:null);done();
+    const g=Number(c.profit);mtLog(MODE.toUpperCase()+' '+MLB[t]+' #'+id,g>0,g);addDay(g);tradeToast('close',t,sym,g,ct.startsWith('DIGIT')?c:null,Date.now()-t0);done();
   }catch(x){alert(id?'Check trade #'+id+' in Deriv: '+x.message:'Trade not placed: '+x.message)}
   finally{if(!id)buying=false}
 };
@@ -1612,7 +1623,7 @@ let flash=null;
 window.tradeToast=(kind,t,sym,amount,c,ms)=>{
   const d=document.createElement('div'),name=esc(MLB[t]+' on '+iname(sym));
   if(kind==='open')d.innerHTML='<b>Trade opened:</b> '+name+'<br>Stake: <b>'+amount.toFixed(2)+' USD</b>'+(ms?' · confirmed in '+(ms/1000).toFixed(1)+' s':'');
-  else{d.className=amount>0?'w':'l';d.innerHTML='<b>Trade closed:</b> '+name+'<br>Total profit/loss: <b>'+(amount>0?'+':'')+amount.toFixed(2)+' USD</b>';
+  else{d.className=amount>0?'w':'l';d.innerHTML='<b>Trade closed:</b> '+name+'<br>Total profit/loss: <b>'+(amount>0?'+':'')+amount.toFixed(2)+' USD</b>'+(ms?' · result after '+(ms/1000).toFixed(1)+' s':'');
     if(c){const x=c.exit_spot_display_value??c.exit_tick_display_value??c.exit_spot??c.exit_tick,str=typeof x==='number'?x.toFixed(MS[sym].dec??2):String(x??'');
       const n=parseInt(str.slice(-1),10);if(!isNaN(n)){flash={sym,d:n,win:amount>0};const mine=flash;setTimeout(()=>{if(flash===mine){flash=null;mtDraw()}},4000)}}}
   box.append(d);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>d.remove(),5000)};
@@ -2279,5 +2290,21 @@ setInterval(()=>{if(MT.type==='MU'){ask(MT.sym);fit()}},300);
 #am button.out2:hover,#am button.out2:focus-visible{background:#c62828;color:#fff}
 @media (max-width:700px){#pill-face{gap:6px}#pill-face b{font-size:13px}#pill-face .ico{width:22px;height:22px}}
 </style>
+<script>
+(()=>{
+// keep the balance of the account you are not using up to date (e.g. after a deposit)
+let busy=false,at=0;
+async function refresh(force){
+  if(busy||!tok()||document.hidden||!window.ACCTS||(!force&&Date.now()-at<10000))return;
+  busy=true;at=Date.now();
+  try{const j=await dapi('/trading/v1/options/accounts'),l=j.data||j.accounts||j;if(Array.isArray(l)&&l.length&&tok())window.ACCTS=l}catch(e){}
+  busy=false;
+}
+setInterval(refresh,2000);
+addEventListener('focus',()=>refresh(true));
+document.addEventListener('visibilitychange',()=>refresh(true));
+$('pill').addEventListener('click',()=>refresh(true));
+})();
+</script>
 </body>
 </html>
