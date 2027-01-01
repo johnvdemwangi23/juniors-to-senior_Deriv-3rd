@@ -1957,7 +1957,9 @@ function problem(){
   if(one('trade_definition_tradeoptions')[0].getRootBlock().type!=='trade_definition')return 'Put the trade options inside Trade parameters.';
   const type=one('trade_definition_tradetype')[0].getFieldValue('TRADETYPE_LIST'),buys=one('purchase').filter(b=>b.getRootBlock().type==='before_purchase');
   if(!buys.length)return 'Add a Purchase block inside Purchase conditions.';
-  const wrong=buys.find(b=>!TT[type][2].includes(b.getFieldValue('PURCHASE_LIST')));
+  // Over/Under and Matches/Differs both use a prediction digit, so a hybrid bot may mix them
+  const DIGIT=['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'],hybrid=TT[type][2].every(c=>DIGIT.includes(c));
+  const wrong=buys.find(b=>{const c=b.getFieldValue('PURCHASE_LIST');return !TT[type][2].includes(c)&&!(hybrid&&DIGIT.includes(c))});
   if(wrong)return '"'+CN[wrong.getFieldValue('PURCHASE_LIST')]+'" does not belong to '+TT[type][0]+'. Change the Purchase block.';
   return '';
 }
