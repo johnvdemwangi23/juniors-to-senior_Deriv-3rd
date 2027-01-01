@@ -1071,7 +1071,7 @@ function renderActive(){
     h=`<div class="bl-lh"><h3>Active bot</h3><span id="ab-status" class="pill">Idle</span></div><div class="ab-name">${esc(X.name)} <span class="tag">XML</span></div>
     <div class="xgrid"><div><small>Market</small>${esc(X.mkname||X.sym)}</div><div><small>Trade type</small>${esc(X.tradeType||'-')}</div><div><small>Contract</small>${esc(X.contractType||'-')}</div><div><small>Blocks</small>${X.nblocks}</div></div>
     ${X.unsup.length?`<div class="xwarn">Not supported yet, skipped or read as 0: <b>${X.unsup.map(esc).join(', ')}</b></div>`:'<div class="xwarn">All blocks in this file are supported.</div>'}
-    <div class="xgrid"><label class="pl" style="margin:0">Max loss (stop)<input id="xl-loss" type="number" min="0" value="100"></label><label class="pl" style="margin:0">Max profit (optional)<input id="xl-profit" type="number" min="0" value=""></label><label class="pl" style="margin:0">Max stake per trade<input id="xl-stake" type="number" min="0" value="50"></label></div>
+    <div class="xgrid"><label class="pl" style="margin:0">Max loss (stop)<input id="xl-loss" type="number" min="0" value="100"></label><label class="pl" style="margin:0">Max profit (optional)<input id="xl-profit" type="number" min="0" value=""></label><label class="pl" style="margin:0">Max stake per trade<input id="xl-stake" type="number" min="0" value=""></label></div>
     <div class="ab-row">${run}<button onclick="abRemove()">Remove</button></div>
     <p class="mute" style="font-size:13px;margin:10px 0 0">Paper trades on live ticks. Payouts are estimated, and read_details positions are approximate.</p>`;
   }else if(bot){
