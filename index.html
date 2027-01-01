@@ -1266,7 +1266,7 @@ let limit=load('jh_limit',20),day=load('jh_day',null),last=pl;
 window.reloadLimit=()=>{limit=load('jh_limit'+sfx(),MODE==='real'?10:20);day=load('jh_day'+sfx(),null);if(!day||day.d!==today())day={d:today(),net:0};$('limit').value=limit;last=pl;show()};
 if(!day||day.d!==today())day={d:today(),net:0};
 $('limit').value=limit;
-const hit=()=>{if(day.d!==today())day={d:today(),net:0};return day.net<=-limit};
+const hit=()=>{if(day.d!==today())day={d:today(),net:0};return !!window.riskOn&&day.net<=-limit};
 const stopAll=why=>{if(running)stopRun(why);if(X.running)xStop(why)};
 const show=()=>{$('used').textContent=hit()?'Limit reached':'Lost '+Math.max(0,-day.net).toFixed(2)};
 window.limitHit=hit;window.addDay=g=>{hit();day.net+=g;save('jh_day'+sfx(),day);if(hit())stopAll('Stopped: daily loss limit reached');show()};
@@ -1515,7 +1515,7 @@ window.openDemo=async t=>{
   if(busy)return;const ws=DW,P=MT.prm,amount=Math.round(MT.val*100)/100;
   if(!live())return alert('Your account is not connected.');
   if(!MS[MT.sym].live)return alert('Live data for this instrument is not ready yet.');
-  if(amount>maxStake())return alert('Stake is above your max stake of '+maxStake()+'. You can change it in the bottom bar.');
+  if(amount>maxStake())return alert('Stake is above your max stake of '+maxStake()+'. You can change it under Risk management in the Risk calculator.');
   const q={proposal:1,contract_type:t,underlying_symbol:MT.sym,currency:$('d-bal').textContent.split(' ')[1]||'USD',amount,basis:'stake'};
   if(t==='ACCU')q.growth_rate=P.g/100;else q.multiplier=+P.mult;
   const lim={};if(+P.tp>0)lim.take_profit=+P.tp;if(t!=='ACCU'&&+P.sl>0)lim.stop_loss=+P.sl;
@@ -2069,7 +2069,7 @@ body.real #pill{border:2px solid #c62828}
 </style>
 <dialog id="realask" aria-labelledby="realask-t"><h3 id="realask-t" style="margin-top:0">Switch to your real account?</h3>
 <p>Trades and bots will use real money. You can lose all you stake, and past results do not predict the next one.</p>
-<p>Real mode starts with a max stake of 10 and a daily loss limit of 10. Check both in the bottom bar.</p>
+<p><b>No stake or loss limit applies unless you turn on Risk management</b> in the Risk calculator.</p>
 <label style="display:flex;gap:8px"><input type="checkbox" id="realok"> I understand I can lose real money</label>
 <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button id="realno">Stay on demo</button><button id="realyes" class="primary" disabled>Use real account</button></div></dialog>
 <script>
@@ -2304,6 +2304,29 @@ setInterval(refresh,2000);
 addEventListener('focus',()=>refresh(true));
 document.addEventListener('visibilitychange',()=>refresh(true));
 $('pill').addEventListener('click',()=>refresh(true));
+})();
+</script>
+<style>#risk-card{margin:14px 0}#risk-card #safe{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:10px 0 0;white-space:normal}
+#risk-card #safe input{width:90px;padding:6px 8px}#risk-card input:disabled{opacity:.45}
+#foot #stopall{margin-right:auto;display:none}#foot #stopall.show{display:inline-block}</style>
+<script>
+(()=>{
+// Risk management: limits apply only when you switch them on
+const card=document.createElement('div');card.className='card';card.id='risk-card';
+card.innerHTML='<h3>Risk management</h3><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="risk-on"> Apply my limits</label><p id="risk-note" role="status"></p>';
+const head=$('p-risk').firstElementChild;head.after(card);
+const safe=$('safe'),stop=$('stopall');$('foot').prepend(stop);card.append(safe);
+let on=false;try{on=localStorage.getItem('jh_risk')==='1'}catch(e){}
+const stored=window.maxStake,showStored=()=>{const now=window.riskOn;window.riskOn=true;$('maxstake').value=stored();window.riskOn=now};
+window.maxStake=()=>window.riskOn?stored():Infinity;
+window.showMax=()=>{$('maxstake').value=stored()};
+function apply(){window.riskOn=on;$('risk-on').checked=on;safe.querySelectorAll('input').forEach(i=>i.disabled=!on);
+  $('risk-note').textContent=on?'Limits are on. They are saved separately for Demo and Real.':'Off: no max stake or daily loss limit is applied.';showMax()}
+$('risk-on').onchange=()=>{on=$('risk-on').checked;try{localStorage.setItem('jh_risk',on?'1':'0')}catch(e){}apply();
+  if(on&&$('limit').onchange)$('limit').onchange()};
+apply();
+// Stop all stays at the bottom, but only while something is running or open
+setInterval(()=>stop.classList.toggle('show',running||X.running||$('demo-open').children.length>0),300);
 })();
 </script>
 </body>
